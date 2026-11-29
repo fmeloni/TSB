@@ -71,6 +71,7 @@ test: build
 	python3 tests/u38_gen.py
 	python3 tests/u38_spike.py --quick --video pal
 	python3 tests/u38_spike.py --quick --video ntsc
+	python3 tests/u38_ultra_ram.py --video pal
 
 # Phase B2.2: the full Ultra flash spike tests (start-up screen, GO, subset scenarios byte-identical to TSB Neo,
 # interrupt stress, memory to $9FFF, strings in $8000-$9FFF) on PAL and NTSC, ~8 min. All 8 machines:
@@ -78,6 +79,8 @@ test: build
 test-u38: build
 	python3 tests/u38_spike.py --video pal
 	python3 tests/u38_spike.py --video ntsc
+	python3 tests/u38_ultra_ram.py --video pal
+	python3 tests/u38_ultra_ram.py --video ntsc
 
 # Demo baseline (task 1.3): all corpus programs against tests/golden/, several minutes.
 test-demos: build

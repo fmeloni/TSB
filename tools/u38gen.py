@@ -747,6 +747,14 @@ class FlashGen(Gen):
         nm = [k for k, l in enumerate(lines) if re.match(r"^names\b", l)]
         assert len(nm) == 1
         lines[nm[0]] = "!if >* != >(* + 20) { !align 255, 0 }\t; u38: TSB Neo's names stay in one page\n" + lines[nm[0]]
+        # execbef: TSB Neo switches the BASIC ROM in and jumps through IGONE ($0308): Ultra leaves in BASIC state too
+        # (a hooked IGONE, e.g. TSB.HSG's, runs in RAM and calls the BASIC ROM)
+        eb_ = [i for i in self.ins if L["execbef"] <= i["addr"] < L["execbef"] + 8 and i["mn"] == "jmp"][0]
+        lines[eb_["line"] - 1] = re.sub(r"jmp\s+\(\$0308\)", "jmp u38_igojmp", lines[eb_["line"] - 1])
+        assert "u38_igojmp" in lines[eb_["line"] - 1]
+        # GRAPHICS: TSB.HSG as on the TSB Neo disk chains to TSB Neo at $80eb and $9567: patched in RAM after loading
+        bg = [i for i in self.ins if L["befgraphics"] <= i["addr"] < L["befgraphics"] + 12 and i["mn"] == "bcs"][0]
+        lines[bg["line"] - 1] += "\n\tjsr u38_hsgpatch\t; u38: TSB.HSG's jumps into TSB Neo"
         # MEMPEEK and the REU DMA trigger switch the KERNAL (and the ROMs) off around one access: RAM helpers
         n0 = ln_of("fnmempeek")
         blk = [i for i in self.ins if L["fnmempeek"] < i["addr"] < L["fnmempeek"] + 20]
@@ -783,7 +791,7 @@ class FlashGen(Gen):
         # --- rename thunk references per part; port helpers called from another part -> per-bank copy ---------------
         refs = collections.defaultdict(set)
         TH = re.compile(r"\b((?:rc|rx|rt|rcs|fc|fj|ft)_\w+|rc_help|rc_pspe|romrd_a32[67]|tsberrs_u38|ev_csg|ev_getdbl|"
-                        r"h_ora|h_and|h_eor|h_tst|h_chrand|u38_setvec|u38_toul3go|rv_renum|rv_place|u38_rd20|u38_extpatch|u38_strout)\b")
+                        r"h_ora|h_and|h_eor|h_tst|h_chrand|u38_setvec|u38_toul3go|rv_renum|rv_place|u38_rd20|u38_extpatch|u38_strout|u38_igojmp|u38_hsgpatch)\b")
 
         def rename(text, part):
             out_l = []
@@ -1303,6 +1311,17 @@ SPECIAL = {
     "u38_strout": "u38_strout{S}\n\tlda $23\n\tcmp #$a0\n\tbcc so_rom{S}\n\tcmp #$c0\n\tbcs so_rom{S}\n\tldy #0\n"
                   "so_lp{S}\tcpy $69\n\tbeq so_x{S}\n\tlda #{VB}\t\t; bank of TSB Neo's version text\n\tjsr u38_farrd\n"
                   "\tjsr bsout\n\tiny\n\tbne so_lp{S}\nso_x{S}\trts\nso_rom{S}\tlda $69\nso_rc{S}\t+RC $ab24, {B}",
+    # jmp ($0308) in BASIC state (TSB Neo: jsr basromein first)
+    "u38_igojmp": "u38_igojmp{S}\n\tphp\n\tsta t_a\n\tlda $0308\n\tsta jv+1\n\tlda $0309\n\tsta jv+2\n\tjmp rx_stub",
+    # TSB.HSG ($7400): its IGONE handler goes on at $80eb (sintprt0 after CHRGET) -> u_igone2 (RAM entry, same
+    # place in flash); after its own commands "jsr chrgot : jmp $9567" (bef0+3: endsmb) -> "cli : jmp $a7ae"
+    "u38_hsgpatch": "u38_hsgpatch{S}\n\tldx #8\nhp_c{S}\tlda $7a07,x\n\tcmp hp_t{S},x\n\tbne hp_x{S}\n\tdex\n\tbpl hp_c{S}\n"
+                    "\tldx #5\nhp_d{S}\tlda $7a31,x\n\tcmp hp_u{S},x\n\tbne hp_x{S}\n\tdex\n\tbpl hp_d{S}\n"
+                    "\tlda #<u_igone2\n\tsta $7a08\n\tlda #>u_igone2\n\tsta $7a09\n"
+                    "\tldx #5\nhp_e{S}\tlda hp_v{S},x\n\tsta $7a31,x\n\tdex\n\tbpl hp_e{S}\nhp_x{S}\tclc\n\trts\n"
+                    "hp_t{S}\t!byte $4c, $eb, $80, $28, $20, $73, $00, $a2, $0f\n"
+                    "hp_u{S}\t!byte $20, $79, $00, $4c, $67, $95\n"
+                    "hp_v{S}\t!byte $58, $4c, $ae, $a7, $ea, $ea",
     "ev_csg": "ev_csg{S}\t+EV_JMP csgetari1",
     "ev_getdbl": "ev_getdbl{S}\t+EV_PUSH getdouble",
     "h_ora": "h_ora{S}\n\tpha\n\tlda #$09\n\tsta k_op\n\tpla\n\tjmp k_rmw",

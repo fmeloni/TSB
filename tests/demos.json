@@ -1081,7 +1081,12 @@
    "name": "SHOW DRIVES.DMO",
    "id": "show_drives",
    "kind": "demo",
-   "known": [{"kernal": "jiffy", "why": "the demo tests ST=-128 exactly; an absent device sometimes answers -125 (bus timing). Under the JiffyDOS KERNAL (stock or JiffyDOS 1541) it fails at some RETURN delays (pal: +1 frame), on both CRTs; reports/2.0-machine-matrix.md"}],
+   "known": [
+    {
+     "kernal": "jiffy",
+     "why": "the demo tests ST=-128 exactly; an absent device sometimes answers -125 (bus timing). Under the JiffyDOS KERNAL (stock or JiffyDOS 1541) it fails at some RETURN delays (pal: +1 frame), on both CRTs; reports/2.0-machine-matrix.md"
+    }
+   ],
    "reject": [
     "\\?[a-z0-9 ]+error"
    ],
@@ -1133,6 +1138,12 @@
     },
     {
      "end": 1
+    }
+   ],
+   "known": [
+    {
+     "crt": "(?i)(u38|ultra).*",
+     "why": "TSB Ultra: EXT.DIRSELECT (loaded to $C000) calls TSB Neo's code at $8B65/$8C34/$8C3D (sgetvar, sgetbytc, sgetstr), BASIC RAM in Ultra: Neo-only, for the B4.4 detector (reports/B3-port.md)"
     }
    ]
   },
@@ -1238,6 +1249,12 @@
     {
      "end": 1
     }
+   ],
+   "known": [
+    {
+     "crt": "(?i)(u38|ultra).*",
+     "why": "TSB Ultra: reads TSB Neo's note table frqtabl at $8A3F (NL=$8A3F: PEEK(NL+N)), BASIC RAM in Ultra: Neo-only, for the B4.4 detector (reports/B3-port.md)"
+    }
    ]
   },
   {
@@ -1245,7 +1262,8 @@
    "kind": "demo",
    "steps": [
     {
-     "sid": 1400, "from": "gate"
+     "sid": 1400,
+     "from": "gate"
     },
     {
      "end": 1,
@@ -1258,7 +1276,8 @@
    "kind": "demo",
    "steps": [
     {
-     "sid": 1500, "from": "gate"
+     "sid": 1500,
+     "from": "gate"
     },
     {
      "end": 1,
@@ -1271,7 +1290,8 @@
    "kind": "demo",
    "steps": [
     {
-     "sid": 1200, "from": "gate"
+     "sid": 1200,
+     "from": "gate"
     },
     {
      "end": 1,
@@ -1280,7 +1300,7 @@
    ]
   },
   {
-   "name": "NEOÂÌISTER 1.03",
+   "name": "NEO\u00c2\u00ccISTER 1.03",
    "id": "neoblister",
    "kind": "tool",
    "steps": [
@@ -1349,6 +1369,12 @@
     },
     {
      "stable": 120
+    }
+   ],
+   "known": [
+    {
+     "crt": "(?i)(u38|ultra).*",
+     "why": "TSB Ultra: EXT.INST/EXT.MAP (loaded to $CA00/$CB00) call TSB Neo's code at $80D2/$8C34/$8E2A (endsmb, sgetbytc, incbasbz), BASIC RAM in Ultra: Neo-only, for the B4.4 detector (reports/B3-port.md)"
     }
    ]
   },

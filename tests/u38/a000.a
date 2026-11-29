@@ -1,0 +1,40 @@
+; B3 point 6 (decision 6 of 29 Nov): machine code in the RAM under the BASIC ROM, loaded with LOAD"A000",8,1 and
+; called through the stub at $033C ($01 = $36: BASIC ROM out, cartridge off). It runs ~1 s with IRQs on (TSB's IRQ
+; work: FLASH) and re-arms a CIA 2 timer NMI every 16 rounds (TSB Neo's NMI handler switches it off each time).
+; Result: $A1FF = $5A, $A1F1 = 2 (512 rounds), $A1F3 = rounds with an NMI armed; $A000-$A0FF unchanged.
+	* = $a000
+	lda #0
+	sta $a1f0
+	sta $a1f1
+	sta $a1f2
+	sta $a1f3
+loop	ldx #0
+-	lda $a000,x		; work in this RAM: sum of the code bytes
+	clc
+	adc $a1f2
+	sta $a1f2
+	inx
+	bne -
+	lda $a1f0
+	and #$0f
+	bne +
+	lda #$40		; CIA 2 timer A: one-shot NMI in $0040 cycles
+	sta $dd04
+	lda #$00
+	sta $dd05
+	lda #$81
+	sta $dd0d
+	lda #$19
+	sta $dd0e
+	inc $a1f3
++	inc $a1f0
+	bne loop
+	inc $a1f1
+	lda $a1f1
+	cmp #2
+	bne loop
+	lda #$7f
+	sta $dd0d
+	lda #$5a
+	sta $a1ff
+	rts

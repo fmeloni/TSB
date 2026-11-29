@@ -36,6 +36,8 @@
 ; -----------------------------------------------------------------------------
 
 	U38_DF		= $df0b
+	U38_SIG0	= $a5		; common block signature (cartst)
+	U38_SIG1	= $5c
 	U38_DF_END	= $dffe
 	U38_FF		= $ff40
 	CPU_PORT	= $01
@@ -179,6 +181,9 @@
 ; defines the global labels; the others must assemble to the same addresses.
 ; -----------------------------------------------------------------------------
 !macro U38_COMMON {
+; signature (every TSB bank has it at $b800): an interrupt with $01 bit 0 clear finds TSB's flash here, or the
+; RAM under the BASIC ROM ($a000-$bfff: user code run with $36, cartridge off; cartst)
+u38_sig	!byte U38_SIG0, U38_SIG1
 ; hot entries land here with the cartridge just switched on (bank: stale)
 e_igone	lda #U38_IGONE_BANK
 	sta core_bank
@@ -297,13 +302,18 @@ c_irq	lda #U38_IRQ_BANK
 	pla
 	sta core_bank
 	sta EF_BANK
-	pla
+	pla			; port; bit 7 set: the cartridge was off (cartst)
+	bmi ++
 	sta CPU_PORT		; $37: ROMH stays visible until $de02 changes
 	lsr
 	lda #EF_ON
 	bcc +
 	lda #EF_OFF
 +	jmp u_irqx
+++	and #$7f
+	sta CPU_PORT
+	lda #EF_OFF
+	jmp u_irqx
 ; NMI: stack A, port, bank; the handler (TSB Neo's snmi) ends in the KERNAL's
 ; $febc or never returns (RUN/STOP-RESTORE)
 c_nmi	lda #U38_NMI_BANK
@@ -335,7 +345,8 @@ c_nmiret pla
 	pla
 	sta core_bank
 	sta EF_BANK
-	pla
+	pla			; port; bit 7 set: the cartridge was off (cartst)
+	bmi ++
 !ifdef U38_C7_AT {
 	sta u_nmiport		; restored by u_nmix (RAM at $C7xx: the port may hold the char ROM in)
 } else {
@@ -346,6 +357,14 @@ c_nmiret pla
 	bcc +
 	lda #EF_OFF
 +	jmp u_nmix
+++	and #$7f
+!ifdef U38_C7_AT {
+	sta u_nmiport
+} else {
+	sta CPU_PORT
+}
+	lda #EF_OFF
+	jmp u_nmix
 }
 
 ; -----------------------------------------------------------------------------
@@ -435,6 +454,9 @@ rx_stub		lda #ST_BASIC
 
 ; IRQ through $0314, from the KERNAL's $ff48 (A, X, Y saved there)
 u_irq		lda CPU_PORT
+!ifdef U38_C7_AT {
+		jsr cartst
+}
 		pha
 		lda core_bank
 		pha
@@ -442,6 +464,24 @@ u_irq		lda CPU_PORT
 		jmp c_irq
 u_irqx		sta EF_CTRL
 		jmp $ea31
+!ifdef U38_C7_AT {
+; A = port of the interrupted code: bit 7 set on return if bit 0 is clear but the cartridge is off (code in the
+; RAM under the BASIC ROM, run with $36; TSB's banks all have the signature at $b800). Only A and flags change.
+cartst		pha
+		and #1
+		bne cs_x		; BASIC state: the cartridge is off anyway
+		lda u38_sig
+		cmp #U38_SIG0
+		bne cs_off
+		lda u38_sig+1
+		cmp #U38_SIG1
+		beq cs_x
+cs_off		pla
+		ora #$80
+		rts
+cs_x		pla
+		rts
+}
 
 !ifndef U38_C7_AT {
 ; NMI through $0318, from the KERNAL's $fe43 (the Ultra CRT has it at $C7xx: U38_C7_IMAGE)
@@ -561,6 +601,9 @@ u_nmi		pha
 		pha
 		ora #$04
 		sta CPU_PORT
+		pla			; (I/O is on now: cartst in the RAM core is visible)
+		jsr cartst
+		pha
 		lda core_bank
 		pha
 		jsr ton
