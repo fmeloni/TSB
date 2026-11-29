@@ -1,5 +1,5 @@
-; Ultra-38 B2.2: a float array fills BASIC memory up to $9FFF (MEMSIZ $A000), written and read back; PRINT AT (TSB)
-; while the array lies in $8000-$9FFF; FRE(0) at the end. Ultra-38 only (TSB Neo has 30719 bytes): self-checking.
+; Ultra B2.2: a float array fills BASIC memory up to $9FFF (MEMSIZ $A000), written and read back; PRINT AT (TSB)
+; while the array lies in $8000-$9FFF; FRE(0) at the end. Ultra only (TSB Neo has 30719 bytes): self-checking.
 10 print chr$(147);"u38 memory"
 20 f=fre(0):if f<0 then f=f+65536
 30 n=int(f/5)-60:dim a(n)

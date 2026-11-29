@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase B1: the static inventory of TSB Neo that the Ultra-38 design rests on (tools/neoinventory.py) still holds.
+"""Phase B1: the static inventory of TSB Neo that the Ultra design rests on (tools/neoinventory.py) still holds.
 A change to TSBneo/tsbneo.a or to the inventory tool that moves these numbers needs reports/B1-ultra38-design.md
 checked again."""
 import os, sys

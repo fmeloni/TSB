@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Count, on TSB Neo, the events the Ultra-38 design pays for (phase B1).
+"""Count, on TSB Neo, the events the Ultra design pays for (phase B1).
 
 Usage: neoprofile.py [--crt build/TSBneo.crt] [--out results.json] [--stock] bench.bas ...
 

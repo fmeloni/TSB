@@ -1,4 +1,4 @@
-; Ultra-38 B2.2 subset: PROC / EXEC / END PROC (nested), CALL
+; Ultra B2.2 subset: PROC / EXEC / END PROC (nested), CALL
 10 poke 53280,11:poke 53281,12:poke 646,0:print chr$(14);chr$(147);"u38 proc"
 20 n=0:m=0:exec p1:print "n";n;"m";m
 30 for k=1 to 3:exec p2:next:print "k";k;"m";m

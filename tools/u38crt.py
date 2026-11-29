@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Phase B2.2: pack the Ultra-38 flash spike CRT from the flash build (tools/u38gen.py flash + ACME).
+"""Phase B2.2: pack the Ultra flash spike CRT from the flash build (tools/u38gen.py flash + ACME).
 
 Usage: u38crt.py <builddir> <out.crt>
 Bank map (EasyFlash, 8K chips):
   ROMH 0      Ultimax boot (additions/ultra38/ef_boot38.a)
   ROML 0-2    TSB Neo 2.60.228 launcher + image (as the v0.1 CRT): GO NEO
   ROMH 1-4    TSB parts A-D (each at $A000 + its thunks, data copies; common block at COMMON_AT)
-  ROML 3      Ultra-38 launcher (CBM80) with the $C000-$CFFF RAM image and the RAM core
+  ROML 3      Ultra launcher (CBM80) with the $C000-$CFFF RAM image and the RAM core
 """
 import os, re, subprocess, sys
 
@@ -64,7 +64,7 @@ def main(a):
     romh[0] = open(os.path.join(bd, "boot.bin"), "rb").read()
     roml = {k: v + b"\xff" * (0x2000 - len(v)) for k, v in roml.items()}
     assert all(len(v) == 0x2000 for v in list(roml.values()) + list(romh.values())), [(k, len(v)) for k, v in romh.items()]
-    open(out, "wb").write(mkcrt.easyflash("TSB ULTRA-38 SPIKE B2.2", roml, romh))
+    open(out, "wb").write(mkcrt.easyflash("TSB ULTRA SPIKE B2.2", roml, romh))
     print(f"{out}: ROML banks {sorted(roml)}, ROMH banks {sorted(romh)}; common block {len(common)} bytes at "
           f"${u38gen.COMMON_AT:04X}; RAM core {len(df)}+{len(ff)} bytes")
 

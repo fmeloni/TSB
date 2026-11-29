@@ -1,6 +1,6 @@
-# Phase B1 — Ultra-38 design
+# Phase B1 — Ultra design
 
-Date: 2026-11-12. Phase B1 after the direction change of 12 Nov: build **Ultra-38** first, with BASIC keeping the C64's own
+Date: 2026-11-12. Phase B1 after the direction change of 12 Nov: build **Ultra** first, with BASIC keeping the C64's own
 layout ($0801–$9FFF, 38,911 bytes free, the C64's BASIC ROM unmodified) and TSB running from flash, switched in only
 while TSB code runs. Neo's $C000–$CFFF layout stays. B1 covers benchmarks, inventory, design, slowdown prediction,
 detector re-derivation and a revised task list. B2 is the go/no-go. Labels: [Certain] = run or read here;
@@ -21,23 +21,23 @@ detector re-derivation and a revised task list. B2 is the go/no-go. Labels: [Cer
   hides BASIC RAM $8000–$9FFF while TSB runs, so every TSB pointer access needs a page check. Rejected.
 - **Neo itself is already slower than a stock C64 on plain V2 code**: GOSUB/GOTO +22%, strings +10%, arithmetic +3%
   (TSB's hooks on every statement and every operand). [Certain, measured]. This matters for D4: "25% slowdown" against
-  Neo or against a stock C64? Against the stock C64, Ultra-38 is predicted at about +26% on the GOSUB/GOTO benchmark,
+  Neo or against a stock C64? Against the stock C64, Ultra is predicted at about +26% on the GOSUB/GOTO benchmark,
   Neo is already at +22%. **Decision needed (D4 reference).**
 - **Inventory** (tools/neoinventory.py, from the assembler listing): 227 ROM call sites (80 + 25 into the BASIC ROM, the
   rest KERNAL), 57 distinct BASIC routines, **no BASIC ROM call from Neo's $A000–$BFFF code** (Neo already keeps those
   calls in $8000–$9FFF and $C000–$CFFF), 18 variables/operands written inside the code area (31 sites), 10 direct
   $01 writes plus 62 call sites of the port helpers, 218 pointer-indirect instructions. [Certain]
-- **Detector re-derived for Ultra-38** (`tools/neodetect.py --target ultra38`, `tests/detector/expected_ultra38.json`,
-  marked *proposed*): **12 of the 39 demos stay Neo-only, 27 run in Ultra-38.** The 8 that move over use only Neo's
-  $C000–$CFFF areas, which Ultra-38 keeps. None of the 19 Ultra demos is flagged. The LOAD,8,1 warning drops from 8 files
-  to 1 (TSB.NEO itself). [Certain for what the rules flag; Likely that the 8 run, provided Ultra-38 keeps $C000–$CFFF exactly
+- **Detector re-derived for Ultra** (`tools/neodetect.py --target ultra38`, `tests/detector/expected_ultra38.json`,
+  marked *proposed*): **12 of the 39 demos stay Neo-only, 27 run in Ultra.** The 8 that move over use only Neo's
+  $C000–$CFFF areas, which Ultra keeps. None of the 19 Ultra demos is flagged. The LOAD,8,1 warning drops from 8 files
+  to 1 (TSB.NEO itself). [Certain for what the rules flag; Likely that the 8 run, provided Ultra keeps $C000–$CFFF exactly
   as Neo has it, including the live jiffy counter at $C516.]
 - Ultra-51 stays a later goal: the 2.1 core still builds and passes (`make test`), and the section "Path to Ultra-51"
   lists what carries over and what stays open.
 
-## Ultra-38 memory map
+## Ultra memory map
 
-| Range | Stock C64 | TSB Neo | Ultra-38 |
+| Range | Stock C64 | TSB Neo | Ultra |
 |---|---|---|---|
 | $0801–$7FFF | BASIC | BASIC (MEMSIZ $8000) | BASIC |
 | $8000–$9FFF | BASIC | TSB code (core) | **BASIC** (MEMSIZ $A000, 38,911 bytes) |
@@ -68,7 +68,7 @@ V2-only ones, on a stock C64. PAL, frames = IRQs from RUN to the end (19,656 cyc
 
 From `tools/neoinventory.py` (ACME report of TSBneo/tsbneo.a). `tests/neo_inventory.py` in `make test` pins the key numbers.
 
-| Item | Count | What Ultra-38 does with it |
+| Item | Count | What Ultra does with it |
 |---|---|---|
 | Code bytes per region | $8000–$9FFF 6,769 (+1,423 data); $A000–$BFFF 8,155; $C000–$CFFF 1,764 in $C000–$C070, $C750–$C9CE, $CC00–$CFFA | all moves to ROMH banks at $A000 (reassembled) |
 | ROM call sites | 227: BASIC 80 from $8000 code, 25 from $C000 code, **0 from $A000 code**; KERNAL 63 / 39 / 20 | BASIC: through the ROM-call stub; KERNAL: direct (visible with $36) |
@@ -125,7 +125,7 @@ leaving room for Ultra-51 [Guessing on the sizes, ±1 bank]:
 | 2 | Neo image part 3 | **commands A**: Neo's $A000–$BFFF code except graphics, plus hot-helper copies |
 | 3 | overlays (MEM, EXT, HSG, MON) | **commands B**: graphics, plus hot-helper copies |
 | 4 | overlays | Neo's $C000–$CFFF code, cold code moved out of the core (COLD, start-up, RENUMBER …) |
-| 5–7 | spare | spare (Ultra-38 growth) |
+| 5–7 | spare | spare (Ultra growth) |
 | 8–15 | spare | spare |
 | 16–47 | **reserved for Ultra-51** | **reserved for Ultra-51** |
 | 48–63 | spare | spare |
@@ -133,7 +133,7 @@ leaving room for Ultra-51 [Guessing on the sizes, ±1 bank]:
 The core bank is full today (Neo's $8000–$9FFF is exactly 8 KB). The ROM-call thunks (44 BASIC targets called from Neo's $8000 code × 19 bytes ≈ 0.85 KB; the 19 from its $C000 code go with that code into bank 4)
 need about 1 KB of cold code moved out to bank 4. [Guessing]
 
-### RAM used by Ultra-38
+### RAM used by Ultra
 
 - EasyFlash RAM $DF0B–$DFFD (243 bytes, visible whenever I/O is on, cartridge off or not): entry stubs, ROM-call stub,
   far-call stub, exit stub, the bank/state byte. $DF00–$DF0A stay untouched (REU registers, step 1.4). [Likely to fit:
@@ -244,7 +244,7 @@ Limits of the prediction:
   their speed shows mostly in how smooth they look. B2 checks a few by eye and with the existing goldens.
 - Disk I/O isn't modelled (it's dominated by the drive).
 
-## Detector for Ultra-38
+## Detector for Ultra
 
 `tools/neodetect.py --target ultra38` (default target stays `ultra51`, so the decided Ultra-51 expectations still pass
 unchanged). The rules follow from the memory map:
@@ -261,13 +261,13 @@ unchanged). The rules follow from the memory map:
 Result on the demo disk [Certain for the verdicts; `tests/detector.sh` checks them against
 `tests/detector/expected_ultra38.json`, marked *proposed*]:
 
-| | Ultra-51 (decided) | Ultra-38 (proposed) |
+| | Ultra-51 (decided) | Ultra (proposed) |
 |---|---|---|
 | Neo-only demos | 20 | **12**: TSBDEMO, TEXT-IN-GFX, GRAFIKFONTS, MAYHEM, 4FACHZOOM, SCREENS, MAP, MULTIMAP, BLOCKCOPY, NEO-BLISTER 1.03, SMON, OLD-AT |
 | Ultra demos | 19 | **27**: the 19, plus FONTDEMO2, IMG VIEWER, (B)FLASH, SWITCHSCREEN, DIRSELECT, WRITEIMAGES2REU, SOUND2, EXTINSTALLER |
 | LOAD,8,1 warnings | 8 files | 1 (TSB.NEO) |
 
-The 8 newcomers run only if Ultra-38 keeps these exactly as Neo has them [Likely]:
+The 8 newcomers run only if Ultra keeps these exactly as Neo has them [Likely]:
 - the jiffy counter $C516, updated by the IRQ ((B)FLASH, FONTDEMO2, SOUND2);
 - $C5C7 ((B)FLASH);
 - the colour data at $C000 and its use as a directory-text buffer (IMG VIEWER, WRITEIMAGES2REU: PEEK $C02C);
@@ -285,8 +285,8 @@ one for the active mode. The synthetic cases in `tests/detector/cases.json` now 
 | ID | Task | Replaces | Size |
 |---|---|---|---|
 | B1 | This report: benchmarks, inventory, layout, prediction, detector, tasks | — | done |
-| B2.1 | **Speed spike without the port**: Neo, still in RAM at $8000, with every ROM call, entry, exit and core↔command call routed through the real Ultra-38 stubs (layout-H costs, same addresses). Measures the real stub cost on the 7 benchmarks and some demos. | 2.4 | M |
-| B2.2 | Ultra-38 core: entry/exit/ROM-call/far-call stubs in $DFxx, KERNAL-off helpers and RAM vectors at $FF40+ (reuse the 2.1 core), IRQ/NMI/BRK; spike CRT + test like core21, PAL/NTSC stock + gate machines | 2.1 (extends) | M |
+| B2.1 | **Speed spike without the port**: Neo, still in RAM at $8000, with every ROM call, entry, exit and core↔command call routed through the real Ultra stubs (layout-H costs, same addresses). Measures the real stub cost on the 7 benchmarks and some demos. | 2.4 | M |
+| B2.2 | Ultra core: entry/exit/ROM-call/far-call stubs in $DFxx, KERNAL-off helpers and RAM vectors at $FF40+ (reuse the 2.1 core), IRQ/NMI/BRK; spike CRT + test like core21, PAL/NTSC stock + gate machines | 2.1 (extends) | M |
 | B2.3 | **Gate G-B2 (go/no-go)**: measured slowdown vs D4 (reference to be decided: Neo or stock), 1-hour IRQ/NMI/RESTORE soak, flash the spike to real hardware (Fafa) | G2, 2.4, 2.5 | S |
 | B3.1 | Build: tsbneo.a assembled into the banks above, thunks and hot-helper copies generated, CRT layout with free/reserved banks | 3.2, 4.1 | L |
 | B3.2 | Remove the 18 code-area variables / self-modified operands; port-switch sections into helpers; ROM data reads ($A326 table, JMP ($A002)) | 4.1 | M |
@@ -296,20 +296,20 @@ one for the active mode. The synthetic cases in `tests/detector/cases.json` now 
 | B4.2 | Generic `GO` with mode table: `GO 64`, `GO NEO`; `GO TO` unaffected | 5.1 | S |
 | B4.3 | Switch to Neo keeping the program (Y answer) | 5.2 | M |
 | B4.4 | RUN-time and LOAD,8,1 detector in ROM, rule tables per target (ultra38 active) | 5.3 | M |
-| B4.5 | All 39 demos from Ultra-38: 27 direct (goldens as on Neo), 12 after switching; command suite on Ultra-38 | 5.4 | M |
-| B5 | Final CRT, real hardware (EasyProg, one more device, PAL/NTSC), memory maps (stock / Neo / Ultra-38), manual, licence review, release | 6.1, 6.2, 7.1–7.4 | M |
+| B4.5 | All 39 demos from Ultra: 27 direct (goldens as on Neo), 12 after switching; command suite on Ultra | 5.4 | M |
+| B5 | Final CRT, real hardware (EasyProg, one more device, PAL/NTSC), memory maps (stock / Neo / Ultra), manual, licence review, release | 6.1, 6.2, 7.1–7.4 | M |
 
 Moved to Ultra-51 (later goal): 2.2 (BASIC with 51,199 bytes), 2.3 (U2+ graphics under I/O), 3.1 (D3 interpreter base:
-**not needed for Ultra-38**, it uses the C64's own BASIC ROM), 3.2 (interpreter port), 3.4 (PEEK/POKE/SYS conformance with
-a moved interpreter), 4.3 (U2+ graphics). Decisions that change meaning under Ultra-38: decision 1 of 11 Nov (20/19 split)
-becomes the Ultra-51 target and Ultra-38 gets 12/27 (proposed); decision 4 (DISPLAY with MEM) is moot because the MEM screen
+**not needed for Ultra**, it uses the C64's own BASIC ROM), 3.2 (interpreter port), 3.4 (PEEK/POKE/SYS conformance with
+a moved interpreter), 4.3 (U2+ graphics). Decisions that change meaning under Ultra: decision 1 of 11 Nov (20/19 split)
+becomes the Ultra-51 target and Ultra gets 12/27 (proposed); decision 4 (DISPLAY with MEM) is moot because the MEM screen
 stays at $CC00; decision 2's LOAD range becomes $8000–$BFFF. Decisions 3, 5 and 6, D-2.0a and D-2.0b are unchanged.
 
 ## Path to Ultra-51
 
 Ultra-51 comes later as another mode in the same cartridge (`GO` + a new table row, banks 16–47 reserved).
 
-**What carries over from Ultra-38** [Likely]:
+**What carries over from Ultra** [Likely]:
 - the bank build of tsbneo.a, the thunks, the hot-helper copies and the far-call machinery;
 - the RAM stubs at $DFxx, the KERNAL-off helpers and the RAM vectors at $FF40+ (the 2.1 core already has both);
 - the removal of self-modifying code and code-area variables;
@@ -323,7 +323,7 @@ Ultra-51 comes later as another mode in the same cartridge (`GO` + a new table r
 **What stays open for Ultra-51:**
 1. **TSB work variables.** Neo's $C000–$CFFF areas become BASIC memory: settings $C500/$CB00, PROC table $C400, key table
    $C650, X!/MAP areas $CA00/$CB00, colour data $C000, MEM screen $CC00. They need a new home (under I/O was the plan).
-   That also costs compatibility: the 8 demos that run in Ultra-38 only because those addresses stay would be Neo-only
+   That also costs compatibility: the 8 demos that run in Ultra only because those addresses stay would be Neo-only
    again (20/19).
 2. **Patched BASIC size against the 8K slot.** With BASIC memory up to $CFFF, the BASIC interpreter itself must reach
    program memory under ROM ($A000–$CFFF), so it needs a patched copy (D3: interpreter base and licensing). Every
@@ -332,7 +332,7 @@ Ultra-51 comes later as another mode in the same cartridge (`GO` + a new table r
 3. **Per-access cost, and the dual-interpreter idea.** 2.1 measured FETCH 15/16 cycles fast and 53 slow (native 5), STORE
    30/31 and 80 (native 6). Layout N above is a partial preview: only TSB's own pointer accesses, at fast-path cost, already
    give +30% on screen commands. The BASIC interpreter's own accesses would come on top. The idea to evaluate: run the
-   unpatched Ultra-38 interpreter while program and variables fit below $A000, and switch to the patched one only when they
+   unpatched Ultra interpreter while program and variables fit below $A000, and switch to the patched one only when they
    don't. [Guessing whether the switch can be made safely mid-program: it changes where strings live.]
 4. **The literal FAST/SLOW option.** A user-visible choice between the fast mode (38,911 bytes) and the large mode (51,199
    bytes). It could be a `GO` argument or a separate keyword (tokenizer check as in decision 6). Open: whether a program may
@@ -341,10 +341,10 @@ Ultra-51 comes later as another mode in the same cartridge (`GO` + a new table r
 ## Decisions needed
 
 1. **Layout H** (recommended) over N.
-2. **D4 reference**: slowdown measured against TSB Neo (Ultra-38 predicted ≤ +5%) or against a stock C64 (predicted up to
+2. **D4 reference**: slowdown measured against TSB Neo (Ultra predicted ≤ +5%) or against a stock C64 (predicted up to
    +26% on GOSUB/GOTO, of which Neo already accounts for +22%).
-3. **Ultra-38 detector verdicts**: 12 Neo-only / 27 Ultra (`expected_ultra38.json`, proposed). This includes the requirement that
-   Ultra-38 keeps $C000–$CFFF exactly as Neo has it.
+3. **Ultra detector verdicts**: 12 Neo-only / 27 Ultra (`expected_ultra38.json`, proposed). This includes the requirement that
+   Ultra keeps $C000–$CFFF exactly as Neo has it.
 4. **Bank reservation** for Ultra-51 (16–47 proposed) and the eventual mode name (only needs the tokenizer check when chosen).
 
 ## Files

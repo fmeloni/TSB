@@ -25,15 +25,15 @@ Determinism: `vicemon.Vice` starts VICE with `-raminitrandomchance 0 -seed 1` (n
 keyboard feed, so runs give the same result under any host load (`tests/stress_typing.sh`). `demo_capture.py
 --repeat N` runs each selected scenario N times. (`run_demo.sh` is a manual tool and still uses VICE's `-keybuf`.)
 
-Phase B1 (Ultra-38 design, reports/B1-ultra38-design.md): `neoinventory.py <acme report>` lists what TSB Neo's code
+Phase B1 (Ultra design, reports/B1-ultra38-design.md): `neoinventory.py <acme report>` lists what TSB Neo's code
 does that a flash layout must handle (ROM calls, $01 writes, writes into its own code, pointer accesses, cross-region
 calls); `neoprofile.py bench.bas ...` counts those events on Neo while a program runs (VICE checkpoints that don't
 stop the CPU; $A000-$BFFF ones only count with the BASIC ROM switched out); `ultra38model.py` turns the counts into a
 slowdown prediction for the two layouts. `make bench` runs all three on tests/bench/. `neodetect.py --target ultra38`
-applies the Ultra-38 detector rules.
+applies the Ultra detector rules.
 
-Phase B2 (Ultra-38 spikes, reports/B2-spike.md): `u38gen.py b21|flash <dir>` rewrites TSB Neo's source so every
-crossing goes through the Ultra-38 stubs of `additions/ultra38/core38.a` (`b21`: TSB Neo stays in RAM at its own
+Phase B2 (Ultra spikes, reports/B2-spike.md): `u38gen.py b21|flash <dir>` rewrites TSB Neo's source so every
+crossing goes through the Ultra stubs of `additions/ultra38/core38.a` (`b21`: TSB Neo stays in RAM at its own
 addresses, the B2.1 speed spike; `flash`: six ROMH banks plus the $C000 RAM part, the B2.2 flash spike); `u38crt.py`
 packs the flash spike CRT; `u38bench.py` times programs cycle-exactly (CIA 2 as a 32-bit counter) and counts stub
 events; `u38demotime.py` times corpus demos until their golden appears; `u38compare.py` prints the report tables;

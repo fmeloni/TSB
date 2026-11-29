@@ -1,8 +1,8 @@
-# Phase B2 — Ultra-38 spikes (B2.1 speed, B2.2 core and flash spike) and the G-B2 checklist
+# Phase B2 — Ultra spikes (B2.1 speed, B2.2 core and flash spike) and the G-B2 checklist
 
 Date: 2026-11-12. Decisions this builds on (Fafa, 12 Nov):
 - layout H;
-- Ultra-38 detector 12 Neo-only / 27 Ultra (provisional, confirm in B4.5);
+- Ultra detector 12 Neo-only / 27 Ultra (provisional, confirm in B4.5);
 - flash banks 16–47 reserved for Ultra-51;
 - D4 pending: report the slowdown against TSB Neo **and** against a stock C64.
 
@@ -21,8 +21,8 @@ VICE 3.10 x64sc. Nothing here has run on real hardware yet; that is the last ite
   Neo itself is +3.1% / +7.6% / +22.1% over the stock C64 on the same three. The results (variables, screen) are
   identical to Neo on every run [Certain].
 - **So D4 decides it:**
-  - With D4 measured against TSB Neo, Ultra-38 is inside the plan's 25% default everywhere.
-  - Measured against a stock C64, the GOSUB/GOTO benchmark is over: Neo is already at 22.1%, and Ultra-38 adds 11 points.
+  - With D4 measured against TSB Neo, Ultra is inside the plan's 25% default everywhere.
+  - Measured against a stock C64, the GOSUB/GOTO benchmark is over: Neo is already at 22.1%, and Ultra adds 11 points.
   - One optimisation (O1, an IEVAL fast path in RAM) brings GOSUB/GOTO to +7.0% over Neo and +30.7% over stock (measured).
   - A second (O2, IGONE fast path) would take it to an estimated +26–28% over stock [Guessing]. Both need RAM that
     $DF0B–$DFFD no longer has. **Decision needed (D4 reference, and whether B3 includes O1/O2).**
@@ -48,7 +48,7 @@ VICE 3.10 x64sc. Nothing here has run on real hardware yet; that is the last ite
 
   The real costs times the event counts measured in the spike explain 83–89% of the measured extra cycles
   (hi-res: 52%, because the pixel helpers aren't in the model).
-- **B2.2: the Ultra-38 core and flash spike CRT work in VICE.**
+- **B2.2: the Ultra core and flash spike CRT work in VICE.**
   - `build/u38_spike.crt` boots into the exact start-up screen of the 12 Nov amendment, with 38911 computed at boot.
   - It runs **all of TSB Neo's code from six flash banks** with BASIC up to $9FFF.
   - The required subset matches TSB Neo byte for byte: dispatch, PRINT AT, DO/DONE/ELSE, PROC/EXEC,
@@ -64,7 +64,7 @@ VICE 3.10 x64sc. Nothing here has run on real hardware yet; that is the last ite
   - the full command suite;
   - RAM for more helpers: $DF0B–$DFFD has 15 bytes left.
 - Recorded for B4.4 (pending Fafa): a Neo-only program larger than 30,719 bytes, or ending at or above $8000, cannot
-  switch to Neo. Proposed: the warning says it is too large for TSB Neo, offers no Y, and runs it in Ultra-38.
+  switch to Neo. Proposed: the warning says it is too large for TSB Neo, offers no Y, and runs it in Ultra.
 
 ## G-B2 checklist
 
@@ -82,7 +82,7 @@ VICE 3.10 x64sc. Nothing here has run on real hardware yet; that is the last ite
 ## B2.1 — speed spike
 
 **What it is.** TSB Neo stays in RAM at $8000–$CFFF, but its source is rewritten (`tools/u38gen.py b21`) so every
-crossing that layout H has goes through the real Ultra-38 stubs (`additions/ultra38/core38.a`):
+crossing that layout H has goes through the real Ultra stubs (`additions/ultra38/core38.a`):
 - entries from the six BASIC vectors and IRQ/NMI/BRK/LOAD/SAVE;
 - exits and tail calls into the BASIC ROM;
 - ROM calls;
@@ -226,7 +226,7 @@ the benchmarks. DO-TEST is short (0.2 M cycles); its NTSC figure moves with wher
 O1 and O2 need always-visible RAM beyond $DF0B–$DFFD. Candidates: Neo's $C750–$C9CE code area (if that code moves to
 flash, which the B1 detector already treats as Neo-only), $0334–$033B. **Decision with B3.**
 
-## B2.2 — Ultra-38 core and flash spike
+## B2.2 — Ultra core and flash spike
 
 ### Core (`additions/ultra38/core38.a`)
 
@@ -269,7 +269,7 @@ flash, which the B1 detector already treats as Neo-only), $0334–$033B. **Decis
   |---|---|
   | ROMH 0 | Ultimax boot (Commodore key = GO 64 path) |
   | ROML 0–2 | the v0.1 TSB Neo launcher and image (GO NEO) |
-  | ROML 3 | the Ultra-38 launcher with the RAM images |
+  | ROML 3 | the Ultra launcher with the RAM images |
   | ROMH 1–6 | TSB |
 
   Banks 7–15 are free, and 16–47 are kept free for Ultra-51.
@@ -298,12 +298,12 @@ All on pal-stock-stock and ntsc-stock-stock: **PASS** [Certain, VICE].
 The stress program's NMIs go to a counting handler. TSB Neo's own handler switches CIA 2's interrupts off after the
 first NMI, so 20 single NMIs (nmi_once) test that path instead. Neo can't take NMIs while its KERNAL is off: its RAM NMI
 vector doesn't switch the KERNAL off again. So Neo's golden for the stress program is the same program without NMIs
-(it enables them only when MEMSIZ is $A000). Ultra-38 takes them in every state.
+(it enables them only when MEMSIZ is $A000). Ultra takes them in every state.
 
 **Beyond the subset (information).** On Neo's full command suite:
 - 11 of 22 scenarios differ only in colour RAM and VIC registers: v2_math, v2_flow, v2_io, tsb_structures,
   tsb_errors, tsb_screen, tsb_sprites, tsb_sound, tsb_input, tsb_disk, merge_nodev. The programs don't set
-  colours, and Ultra-38 starts 6/6/15 in upper case; screen text and variables match.
+  colours, and Ultra starts 6/6/15 in upper case; screen text and variables match.
 - tsb_hires and tsb_multi match until their final screen.
 - tsb_onkey, tsb_misc and tsb_overlays differ.
 - tsb_mem never ends; tsb_functions, tsb_reu, tsb_editor, tsb_printer and tsb_session time out.
@@ -353,17 +353,17 @@ Each of these crashed or misbehaved in a spike first; `tools/trace38.py` / `trac
 **PASS on all 8 machines** [Certain, VICE]: pal/ntsc × KERNAL stock/JiffyDOS 6.01 × 1541 DOS stock/JiffyDOS.
 Each run covers the start-up screen, GO, the 7 subset scenarios, the memory tests and the interrupt counts.
 Under the JiffyDOS KERNAL, GO 64 leaves JiffyDOS's own BASIC vectors; the test checks that none points at the
-Ultra-38 stubs.
+Ultra stubs.
 
 ## Real-hardware test (for Fafa)
 
 `make build` → `build/u38_spike.crt`. Flash it with EasyProg to an EasyFlash / EasyFlash 3, or load it on a Kung Fu
 Flash or Ultimate. Expected:
-1. Power on → the Ultra-38 start-up screen (blue, light grey text, 38911). Commodore key held at power-on → stock C64.
+1. Power on → the Ultra start-up screen (blue, light grey text, 38911). Commodore key held at power-on → stock C64.
 2. The programs in `tests/u38/*.bas` (print_at, do_else, proc_exec, hires_plot, play_irq) typed in give the same screen
    as on TSB Neo. The stress program also exercises the NMI timer; nmi_once uses TSB Neo's NMI handler.
-3. `GO 64` → stock C64; `GO NEO` → TSB Neo 2.60.228 (30719); reset afterwards → Ultra-38 again.
-4. RUN/STOP+RESTORE in Ultra-38 → TSB's warm start. Untested in VICE beyond single NMIs [Guessing].
+3. `GO 64` → stock C64; `GO NEO` → TSB Neo 2.60.228 (30719); reset afterwards → Ultra again.
+4. RUN/STOP+RESTORE in Ultra → TSB's warm start. Untested in VICE beyond single NMIs [Guessing].
 5. Things outside the subset may fail. That is expected for the spike.
 
 The mapping ($DE02 $07 with $01 $36: RAM at $8000, ROMH at $A000) is the standard 16K-cartridge PLA mode [Likely on

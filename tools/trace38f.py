@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Debug aid for the Ultra-38 flash spike: run a program, stop at a label, single-step and print the last N
+"""Debug aid for the Ultra flash spike: run a program, stop at a label, single-step and print the last N
 instructions with CPU port and flash bank (core_bank, $DF0B).
 
 Usage: trace38f.py <crt> <img.lbl> <prog.bas> <start label|$addr> [steps] [stop addrs,...] [history]"""

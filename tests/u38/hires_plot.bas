@@ -1,4 +1,4 @@
-; Ultra-38 B2.2 subset: HIRES, PLOT, LINE (bitmap under the KERNAL through the RAM helpers), TEST
+; Ultra B2.2 subset: HIRES, PLOT, LINE (bitmap under the KERNAL through the RAM helpers), TEST
 10 poke 53280,11:poke 53281,12:poke 646,0:print chr$(14);chr$(147);
 20 hires 1,0
 30 for i=0 to 100 step 10:line 0,i,319,199-i,1:next

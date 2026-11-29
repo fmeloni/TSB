@@ -1,11 +1,11 @@
 ; -----------------------------------------------------------------------------
-; TSB Ultra-38 - launcher in ROML bank U38_LAUNCH_BANK (phase B2.2 spike)
+; TSB Ultra - launcher in ROML bank U38_LAUNCH_BANK (phase B2.2 spike)
 ;
 ; Started by the KERNAL through CBM80 (8K mode, $37: ROML $8000, BASIC ROM, KERNAL).
 ; Initialises the machine as a cartridge does, copies TSB Neo's $C000-$CFFF area
 ; (data, tables and the code that runs there, as in TSB Neo) and the RAM core
 ; ($dfxx, $ffxx) from this bank, then enters TSB's COLD in flash (bank 1, 16K mode,
-; CPU port $36). COLD sets MEMSIZ $A000 and prints the Ultra-38 start-up screen.
+; CPU port $36). COLD sets MEMSIZ $A000 and prints the Ultra start-up screen.
 ; Inputs (assembler -D): U38_BEFCOLD (COLD's address in bank 1), U38_DF_LEN, U38_FF_LEN.
 ; -----------------------------------------------------------------------------
 

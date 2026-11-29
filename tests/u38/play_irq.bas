@@ -1,4 +1,4 @@
-; Ultra-38 B2.2 subset: MUSIC + PLAY, notes played from TSB's IRQ handler (SID trace compared)
+; Ultra B2.2 subset: MUSIC + PLAY, notes played from TSB's IRQ handler (SID trace compared)
 10 poke 53280,11:poke 53281,12:poke 646,0:print chr$(14);chr$(147);"u38 play"
 20 vol 15
 30 envelope 1,5,1,13,9:envelope 2,6,1,12,8:envelope 3,1,1,1,1

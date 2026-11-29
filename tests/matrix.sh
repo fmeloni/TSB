@@ -6,7 +6,7 @@
 #   tests/matrix.sh disk [crt]    the disk-heavy subset on all 8 machines
 #   tests/matrix.sh oldntsc [crt] optional: full suites on the 4 oldntsc machines (VICE -model oldntsc, VIC-II
 #                                 6567R56A). Not part of change/gate until Fafa says whether his NTSC C64 has that chip.
-#   tests/matrix.sh spike38       phase B2.2: the Ultra-38 flash spike tests (tests/u38_spike.py, build/u38_spike.crt;
+#   tests/matrix.sh spike38       phase B2.2: the Ultra flash spike tests (tests/u38_spike.py, build/u38_spike.crt;
 #                                 CRT-independent) on all 8 machines; gate also runs them
 #   MACHINES="m1 m2 ..." tests/matrix.sh gate [crt]   any list of machines, e.g. oldntsc-stock-stock
 # Every mode also runs the task 2.1 core spike (tests/core21.py, build/spike21.crt; CRT-independent) on each machine

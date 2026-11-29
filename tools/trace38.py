@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Debug aid for the Ultra-38 spikes: single-step a program in VICE and stop where TSB code goes wrong.
+"""Debug aid for the Ultra spikes: single-step a program in VICE and stop where TSB code goes wrong.
 
 Usage: trace38.py <crt> <img.rep> <prog.bas> [--keys TEXT] [--frames N] [--from LABEL|$ADDR] [--steps N]
 

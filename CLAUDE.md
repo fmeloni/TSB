@@ -9,37 +9,80 @@ Decided D1 (10 Nov): TSB Neo 2.60.228 is the reference. "100% compatible" = beha
 TSB Neo, and every program on corpus/tsbneo_260228.d64 runs flawlessly. No original Simons' BASIC
 is used; the Classic Simons slot is dropped.
 
-## Direction change (Fafa, 12 Nov; amended 12 Nov) — build Ultra-38 first
-- **Ultra-38** is built first: BASIC keeps the C64's own layout ($0801–$9FFF, **38,911 bytes free**, the C64's BASIC
+## Direction change (Fafa, 12 Nov; amended 12 Nov) — build Ultra first
+- **Ultra** is built first: BASIC keeps the C64's own layout ($0801–$9FFF, **38,911 bytes free**, the C64's BASIC
   ROM unmodified); TSB runs from flash, switched in only while TSB code runs; Neo's $C000–$CFFF layout stays. No
   patched BASIC (D3's licensing question goes away). Speed is unmeasured: phase B1 measures it, B2 is its go/no-go.
   Design report: reports/B1-ultra38-design.md (with a section "Path to Ultra-51").
 - **Ultra-51 = later goal, not shelved**: it comes later as another mode in the same cartridge. Keep additions/ultra/
-  (the 2.1 core) building and its tests passing. Ultra-38 leaves flash banks free for it, makes the mode switch generic
+  (the 2.1 core) building and its tests passing. Ultra leaves flash banks free for it, makes the mode switch generic
   (GO 64 and GO NEO now; an Ultra-51 keyword later, name to be decided and checked against the tokenizer-collision
   rules), and keeps the Neo-only detector able to hold rules for more than one target.
 - Commands (confirmed): GO 64 = cartridge off, stock C64 (38911). GO NEO = reset into stock TSB Neo 2.60.228,
   byte-identical (30719). GO TO still works (GO acts only before 64 or NEO). The Neo-only warning's Y still switches
   to Neo, keeping the program, and RUNs it.
-- Start-up screen (exact): border 6, background 6, text 15; rows as on the stock C64 screen (banner row 1, bytes row 3,
-  READY. below). Row 1 `     *** COMMODORE 64 TSB ULTRA ***` (5 leading spaces); row 3
+- Start-up screen (12 Nov; amended 29 Nov, see decision 9 below): border 6, background 6, text 15; rows as on the
+  stock C64 screen (banner row 1, bytes row 3, READY. below). Row 1 `     *** COMMODORE 64 TSB ULTRA ***` (5 leading spaces); row 3
   ` 64K RAM SYSTEM 38911 BASIC BYTES FREE` (1 leading space, ONE space after SYSTEM, unlike the stock two: Fafa's
   spec, keep it unless he says otherwise). The number is MEMSIZ − TXTTAB computed at boot, never a constant. Golden
   for this screen, plus a pixel check at the final gate.
 - Decided (Fafa, 12 Nov, after B1): layout H = all TSB code in 8K ROMH windows at $A000 with $01=$36 + EasyFlash 16K
-  ($8000-$9FFF RAM, KERNAL and I/O visible); BASIC ROM calls through a cartridge-off RAM stub. Ultra-38 detector
+  ($8000-$9FFF RAM, KERNAL and I/O visible); BASIC ROM calls through a cartridge-off RAM stub. Ultra detector
   12 Neo-only / 27 Ultra accepted provisionally (confirm in B4.5). Flash banks 16-47 reserved for Ultra-51.
-  D4 pending: always report the slowdown against TSB Neo AND against a stock C64.
+  D4: decided 29 Nov (below).
 - B2 (reports/B2-spike.md): measured layout H (B2.1 speed spike) +3.6..+18.4% over Neo, V2 math/strings/GOSUB
   +6.8/+15.1/+35.5% over a stock C64 (Neo alone +3.1/+7.6/+22.1). B1's model was optimistic: its cycles per IRQ were
   the video frame (19656) instead of the KERNAL's CIA timer (16422 PAL, 17046 NTSC), the real stubs cost
   entry 34 / exit 47 / ROM call 110 / far call 100 / far jump 46 cycles, and B1 missed TSB's own ROM-call helper,
   tail calls, the IRQ wrapper and function trampolines. B2.2 flash spike build/u38_spike.crt runs all of Neo's code from
-  six ROMH banks, the subset byte-identical to Neo; open porting items listed in the report. B4.4 note (pending Fafa):
+  six ROMH banks, the subset byte-identical to Neo; open porting items listed in the report. B4.4 too-large rule:
   a Neo-only program > 30,719 bytes (or ending at/above $8000) cannot switch to Neo: warning says too large for TSB
-  Neo, no Y, runs in Ultra-38.
+  Neo, no Y, runs in Ultra (decided 29 Nov, decision 4).
+- **Decisions (Fafa, 29 Nov), after B2:**
+  1. Naming: the former "Ultra-38" is simply **TSB Ultra** ("Ultra") in CLAUDE.md, reports, the CRT name and all
+     user-visible text. "Ultra-51" stays the name of the later goal. No patched BASIC for Ultra. (Internal file and
+     tool names u38*/ultra38 stay.)
+  2. G-B2 accepted. **D4 decided: slowdown measured against TSB Neo; target median <= 10% and worst case <= 15% over
+     the 7 benchmarks** (fallback <= 20% for the DIV/MOD-type worst case if 15% proves unreachable), measured again
+     at the B4 gate. Stock-C64 figures are still reported. B3 includes O1, O2 and O3 (reports/B2-spike.md).
+  3. Free always-visible RAM for O1-O3 by moving Neo's $C750-$C9CE code (and any other Neo code kept in $C000-$CFFF
+     RAM that only Neo-only programs touch) into flash. Neo's data in $C000-$CFFF stays at its addresses. A dead copy
+     stays only where a corpus program PEEKs it; list each case.
+  4. Too-large rule (B4.4): a Neo-only program larger than 30,719 bytes, or ending at or above $8000, gets the warning
+     without Y and runs in Ultra.
+  5. D-2.0b decided: Ultra corrects the TSB.HSG split-screen delay on NTSC; Neo unchanged.
+  6. **$A000-$BFFF RAM (under the BASIC ROM) stays free**; BASIC memory stays 38,911. B3 must not use it. B3 test:
+     machine code loaded with LOAD"x",8,1 to $A000 and run with SYS while IRQs, NMIs and TSB's IRQ work run; POKE into
+     $A000-$BFFF and MEMPEEK back.
+  7. Detector (B4.4), transparent, no marker in programs: Neo programs cannot have used $8000-$BFFF as free RAM (Neo's
+     code is there). The ultra target flags only accesses to Neo's actual code/data addresses (patch points, entry
+     points, tables from reports/1.3-demo-baseline.md and the Neo inventory labels), not the whole range.
+     LOAD"x",8,1 into $8000-$BFFF warns only for known Neo patch files or load addresses hitting Neo code labels;
+     anything else there is Ultra memory. Report the new 39-demo split (vs 12/27), synthetic Ultra-native cases that
+     must not warn (machine code at $A000, POKE tables, data at $8000-$9FFF after POKE 56), and the false-negative risk.
+  8. Planned feature **"Ultra memory"** (a phase after B4; B3 must not block it). The 8K at $A000-$BFFF holds only:
+     "& variables" (A&, A%&, A$&, arrays A&(n)) stored through TSB's statement/operand hooks without patching BASIC
+     ('@' is unusable: TSB's tokenizer takes it as DESIGN; '!' clashes with X!/D!); an optional machine-code reserve
+     command (RESERVEMEM n or a name passing the tokenizer check: first n bytes from $A000, clears & variables, lasts
+     until NEW/reset/next reserve, 0 releases); LOAD"x",8,1 into $A000-$BFFF moves the reserve boundary or errors if
+     & variables are there; "?OUT OF ULTRA MEMORY ERROR" with its own error number (ON ERROR/ERRN); a FRE form for free
+     Ultra memory. First version: assignment, expressions, arrays, cleared by CLR/RUN/NEW; INPUT/READ/GET into
+     & variables later; FOR variables and DEF FN parameters not supported (clear error). **B3 reserves about 64 bytes
+     of always-visible RAM** (from the space freed in point 3) for its future block-copy helper.
+  9. **Start-up screen, amended**: border 6, background 6, text 15. Row 1 `     *** COMMODORE 64 TSB ULTRA ***`
+     (5 leading spaces); row 3 ` 64K RAM SYSTEM 38911 BASIC BYTES FREE` (1 leading space); row 4
+     `      8192 ULTRA MEMORY BYTES FREE` (6 leading spaces); READY. on row 6. Both numbers computed at boot: row 3 =
+     MEMSIZ - TXTTAB; row 4 = free Ultra memory ($A000-$BFFF less allocator overhead; until the feature exists, the
+     computed size of the free $A000-$BFFF area). tests/golden/u38_boot follows it.
+  10. Product wording: "38,911 bytes for your BASIC program plus 8K of Ultra memory for variables". Never "46K for
+     BASIC".
+  11. Ultra-51 unchanged as the later goal. Also an option to evaluate with it: "U1 / 47,103 bytes (BASIC to $BFFF,
+     Neo's $C000 layout kept)".
+  12. Real-hardware test of build/u38_spike.crt: pending Fafa's EasyFlash 3; B3 goes ahead meanwhile. Old-NTSC
+     (6567R56A) stays optional until Fafa says what his NTSC machine is.
+- B3 (in progress): reports/B3-port.md.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
-  Ultra-38.
+  Ultra.
 
 ## Decided design (10 Nov) — what we are building (Ultra-51, now the later goal)
 1. At power-on the cartridge runs **TSB Ultra in U2+ mode**, no menu. BASIC workspace $0801–$CFFF =
@@ -100,15 +143,15 @@ is used; the Classic Simons slot is dropped.
 - **D-2.0a (decided):** MERGE under the JiffyDOS KERNAL: Neo keeps the bug (`MERGE "x"` without device loads absolute,
   SA $6F); Ultra fixes it (secondary address 0 before MERGE's LOAD, so it always appends). Ultra gets a test for it
   on kernal=jiffy.
-- **D-2.0b (pending Fafa; recommended):** TSB.HSG split screen on NTSC: Neo unchanged; Ultra adjusts the delay loop
+- **D-2.0b (decided 29 Nov):** TSB.HSG split screen on NTSC: Neo unchanged; Ultra adjusts the delay loop
   from $02A6. Add a picture-based check of the split screen on PAL and NTSC (memory goldens can't see it).
 - Optional machine `oldntsc` (VICE `-model oldntsc`, VIC-II 6567R56A, 64 cycles/line): in tests/matrix.sh on request
   only, not in the default runs until Fafa says whether his NTSC C64 has that chip.
 
 Ultra also publishes a compatibility address map (jiffy counter, hooks, entry points, settings) so
 Neo-only programs can be ported by changing addresses.
-Open decisions: D3 public vs personal release (interpreter base, licensing), D4 acceptable Ultra
-slowdown (plan default 25%). G2 is the go/no-go: if 51,199 bytes with graphics at acceptable speed fails,
+Open decisions: D3 public vs personal release (interpreter base, licensing; moot for Ultra, relevant for Ultra-51).
+D4 decided 29 Nov (median <= 10%, worst <= 15% over Neo). G2 is the go/no-go: if 51,199 bytes with graphics at acceptable speed fails,
 the cartridge ships as TSB Neo + GO 64 only.
 
 ## Working split
@@ -184,15 +227,15 @@ the cartridge ships as TSB Neo + GO 64 only.
   (`"from": "gate"`). VICE runs with `-raminitrandomchance 0 -seed 1` (random power-on RAM made parallel runs flaky), and typed keys are
   written into $0277/$C6 by the harness at KERNAL IRQ entries, not by VICE's keybuf (`tests/stress_typing.sh`).
 - Core spike: `make test` runs tests/core21.py (build/spike21.crt) on PAL and NTSC; tests/matrix.sh runs it per machine.
-- Phase B1 (reports/B1-ultra38-design.md): `make bench` profiles tests/bench/*.bas on Neo and runs the Ultra-38 cost model
+- Phase B1 (reports/B1-ultra38-design.md): `make bench` profiles tests/bench/*.bas on Neo and runs the Ultra cost model
   (~5 min, not part of `make test`); `make test` runs tests/neo_inventory.py; tests/detector.sh checks both detector targets
-  (ultra51 decided, ultra38 proposed in tests/detector/expected_ultra38.json).
+  (ultra51 decided, ultra38 provisional in tests/detector/expected_ultra38.json; rules to be redone in B4.4, decision 7).
 - Phase B2: `make build` also makes build/u38_b21.crt (speed spike, Neo in RAM with the stubs, MEMSIZ $6000) and
   build/u38_spike.crt (flash spike) from tools/u38gen.py; `make test` runs tests/u38_gen.py and tests/u38_spike.py --quick
   (PAL/NTSC); `make test-u38` the full spike tests; `make bench38` the cycle-exact timings (tools/u38bench.py: CIA 2 as
   a 32-bit counter, RUN to READY, MEMSIZ $6000 on every system); `tests/matrix.sh spike38` all 8 machines.
   tools/trace38.py / trace38f.py single-step a spike to find where TSB code went wrong.
-- Ultra-38 facts (B2, verified in VICE): the cartridge is on exactly when $01 bit 0 is clear; switches write $01 first,
+- Ultra facts (B2, verified in VICE): the cartridge is on exactly when $01 bit 0 is clear; switches write $01 first,
   $DE02 second. $DF0B-$DFFD is full (228/243). BASIC's EVAL pops its caller's return for unary minus/NOT (no frames on
   the V2 IEVAL path); CLR/NEW reset SP to $FA keeping one return; $E3BF writes $01FC/$01FD; the KERNAL reset looks
   for CBM80 before it sets $01 (set $37 first); TSB Neo's RAM NMI vector does not restore the port (Neo cannot take NMIs

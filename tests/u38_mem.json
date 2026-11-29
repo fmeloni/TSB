@@ -1,5 +1,5 @@
 {
- "_comment": "Ultra-38 B2.2: memory programs, Ultra-38 only (TSB Neo has 30719 bytes): self-checking ('expect'), nothing compared with a golden.",
+ "_comment": "Ultra B2.2: memory programs, Ultra only (TSB Neo has 30719 bytes): self-checking ('expect'), nothing compared with a golden.",
  "programs": [
   {
    "bas": "tests/u38/memfill.bas",

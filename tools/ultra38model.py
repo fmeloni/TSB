@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slowdown prediction for Ultra-38 (phase B1) from the TSB Neo event counts of tools/neoprofile.py.
+"""Slowdown prediction for Ultra (phase B1) from the TSB Neo event counts of tools/neoprofile.py.
 
 Usage: ultra38model.py <profile.json> ... [--md]
 

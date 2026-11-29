@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase B2: static checks of the Ultra-38 builds (make build has made them).
+"""Phase B2: static checks of the Ultra builds (make build has made them).
 
   - B2.1 speed spike (build/u38/b21): every TSB Neo label at the same address as in TSB Neo (the rewrite keeps sizes),
     the thunk area below $8000, the RAM core within $DF0B-$DFFD;

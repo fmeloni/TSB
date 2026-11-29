@@ -1,4 +1,4 @@
-; Ultra-38 B2.2: string-heavy program: 151 strings built with TSB's DUP and BASIC V2 (+, MID$), garbage collection
+; Ultra B2.2: string-heavy program: 151 strings built with TSB's DUP and BASIC V2 (+, MID$), garbage collection
 ; (FRE), checked again; the string area lies in $8000-$9FFF (strings grow down from MEMSIZ $A000). Self-checking.
 10 print chr$(147);"u38 strings"
 20 dim s$(150):for i=0 to 150:c$=chr$(65+i-26*int(i/26)):s$(i)=dup(c$,i-50*int(i/50))+c$:next

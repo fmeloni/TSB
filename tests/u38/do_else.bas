@@ -1,4 +1,4 @@
-; Ultra-38 B2.2 subset: IF THEN ELSE, DO/DONE blocks (taken and skipped, nested IF inside)
+; Ultra B2.2 subset: IF THEN ELSE, DO/DONE blocks (taken and skipped, nested IF inside)
 10 poke 53280,11:poke 53281,12:poke 646,0:print chr$(14);chr$(147);"u38 do"
 20 for i=1 to 4
 30 if i=1 then print "one":else print "not one";i

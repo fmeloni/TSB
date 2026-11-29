@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static inventory of TSB Neo for the Ultra-38 design (phase B1).
+"""Static inventory of TSB Neo for the Ultra design (phase B1).
 
 Usage: neoinventory.py <acme report of TSBneo/tsbneo.a> [--json out.json]
 

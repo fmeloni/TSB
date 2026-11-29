@@ -36,7 +36,7 @@ $(BUILD)/spike21.crt: additions/ultra/spike21.a additions/ultra/core.a tools/mkc
 	cd additions/ultra && $(ACME) --initmem 255 -f plain -o ../../$(BUILD)/spike21.bin -l ../../$(BUILD)/spike21.lbl spike21.a
 	python3 tools/mkcrt.py easyflash16 $@ "TSB ULTRA CORE SPIKE 2.1" $(BUILD)/spike21.bin
 
-# Phase B2.1: speed spike. TSB Neo in RAM with every crossing routed through the Ultra-38 stubs (tools/u38gen.py).
+# Phase B2.1: speed spike. TSB Neo in RAM with every crossing routed through the Ultra stubs (tools/u38gen.py).
 U38GEN := tools/u38gen.py tools/neoinventory.py tools/neoprofile.py additions/ultra38/core38.a TSBneo/tsbneo.a
 $(BUILD)/u38/b21/img.bin: $(U38GEN)
 	python3 tools/u38gen.py b21 $(BUILD)/u38/b21 > /dev/null
@@ -45,9 +45,9 @@ $(BUILD)/u38_b21.crt: $(BUILD)/u38/b21/img.bin additions/ultra38/b21_launcher.a 
 	cd additions/ultra38 && $(ACME) -f plain -DU38_INSTALL_ADDR=$$(sed -n 's/^[[:space:]]*u38_install[[:space:]]*=[[:space:]]*\$$\([0-9a-f]*\).*/0x\1/p' ../../$(BUILD)/u38/b21/img.lbl) \
 	  -o ../../$(BUILD)/u38/b21_l0.bin b21_launcher.a
 	cat $(BUILD)/u38/b21_l0.bin $(BUILD)/u38/b21/img.bin > $(BUILD)/u38/b21_roml.bin
-	python3 tools/mkcrt.py easyflash $@ "TSB ULTRA-38 SPIKE B2.1" $(BUILD)/u38/b21_roml.bin $(BUILD)/ef_romh0.bin
+	python3 tools/mkcrt.py easyflash $@ "TSB ULTRA SPIKE B2.1" $(BUILD)/u38/b21_roml.bin $(BUILD)/ef_romh0.bin
 
-# Phase B2.2: Ultra-38 flash spike. TSB Neo's code from six ROMH banks, $C000-$CFFF as in TSB Neo, MEMSIZ $A000,
+# Phase B2.2: Ultra flash spike. TSB Neo's code from six ROMH banks, $C000-$CFFF as in TSB Neo, MEMSIZ $A000,
 # start-up screen, GO 64 / GO NEO (ROML banks 0-2 hold the v0.1 TSB Neo launcher and image).
 $(BUILD)/u38/fl/img.bin: $(U38GEN)
 	python3 tools/u38gen.py flash $(BUILD)/u38/fl > /dev/null
@@ -72,7 +72,7 @@ test: build
 	python3 tests/u38_spike.py --quick --video pal
 	python3 tests/u38_spike.py --quick --video ntsc
 
-# Phase B2.2: the full Ultra-38 flash spike tests (start-up screen, GO, subset scenarios byte-identical to TSB Neo,
+# Phase B2.2: the full Ultra flash spike tests (start-up screen, GO, subset scenarios byte-identical to TSB Neo,
 # interrupt stress, memory to $9FFF, strings in $8000-$9FFF) on PAL and NTSC, ~8 min. All 8 machines:
 # tests/matrix.sh spike38.
 test-u38: build
@@ -87,7 +87,7 @@ test-demos: build
 test-commands: build
 	tests/commands_tsbneo.sh $(TSB_CRT)
 
-# Phase B1: count Ultra-38 events on TSB Neo for tests/bench/*.bas (one VICE per program, ~5 min) and predict the
+# Phase B1: count Ultra events on TSB Neo for tests/bench/*.bas (one VICE per program, ~5 min) and predict the
 # slowdown of both layouts (reports/B1-ultra38-design.md).
 bench: build
 	mkdir -p $(BUILD)/b1/profile

@@ -1,5 +1,5 @@
 ; -----------------------------------------------------------------------------
-; TSB Ultra-38 - RAM core: entry, exit, ROM-call and interrupt stubs (phase B2)
+; TSB Ultra - RAM core: entry, exit, ROM-call and interrupt stubs (phase B2)
 ;
 ; Layout H (reports/B1-ultra38-design.md): TSB code runs from 8K ROMH windows at
 ; $a000 with EasyFlash in 16K mode and the CPU port at $36 ("TSB state": RAM

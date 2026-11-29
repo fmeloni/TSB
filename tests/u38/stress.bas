@@ -1,9 +1,9 @@
-; Ultra-38 B2.2: interrupt stress (as 2.1 T5). CIA 1 IRQs every 3036 cycles (KERNAL + TSB's IRQ handler) and CIA 2
+; Ultra B2.2: interrupt stress (as 2.1 T5). CIA 1 IRQs every 3036 cycles (KERNAL + TSB's IRQ handler) and CIA 2
 ; NMIs every 1734 cycles while PROC/EXEC, DO/DONE, HIRES+LINE+TEST (pixels through the KERNAL-off helpers),
 ; PRINT AT and string work run three times. The NMIs go to a counting handler at $033C (TSB Neo's own handler switches
-; CIA 2's interrupts off, so it would see only the first); the NMI path into it is the KERNAL's, or Ultra-38's RAM
+; CIA 2's interrupts off, so it would see only the first); the NMI path into it is the KERNAL's, or Ultra's RAM
 ; vector when a helper has the KERNAL off. Then NMIs off, $0318 back, the KERNAL's IRQ timer back (SYS 64989 = $FDDD,
-; PAL or NTSC value). NMIs only on Ultra-38 (MEMSIZ $A000, line 35): TSB Neo's RAM NMI vector (for NMIs while its
+; PAL or NTSC value). NMIs only on Ultra (MEMSIZ $A000, line 35): TSB Neo's RAM NMI vector (for NMIs while its
 ; KERNAL is off) does not switch the KERNAL off again, so Neo itself cannot take them during hi-res drawing. The result
 ; must equal TSB Neo's run (without NMIs) exactly.
 10 poke 53280,11:poke 53281,12:poke 646,0:print chr$(14);chr$(147);"u38 stress"

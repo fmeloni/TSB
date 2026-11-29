@@ -9,7 +9,7 @@ work. Timing: CIA 2 timer A counts cycles, timer B counts timer A underflows (32
 ICR mask stays clear); started when BASIC's RUN handler ($A871) is reached, read when BASIC's main loop (the IMAIN
 vector target) is reached again. Cycles = elapsed - the few cycles of the start sequence (constant, cancels in
 comparisons). With --events (the spike's ACME label file), non-stopping exec checkpoints count how often each
-Ultra-38 stub runs (entries, exits, ROM calls, far calls, ...).
+Ultra stub runs (entries, exits, ROM calls, far calls, ...).
 """
 import json, os, re, struct, sys
 

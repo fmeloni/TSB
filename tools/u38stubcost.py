@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase B2.1: measure the cycles of each Ultra-38 stub path in the B2.1 spike: CIA 2 (timer A+B as a 32-bit cycle
+"""Phase B2.1: measure the cycles of each Ultra stub path in the B2.1 spike: CIA 2 (timer A+B as a 32-bit cycle
 counter) read at two exec checkpoints (the emulator stops between instructions, so stopping adds no cycles).
 Usage: u38stubcost.py [crt] [img.lbl] [bench.bas]"""
 import os, re, struct, sys

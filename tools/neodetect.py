@@ -26,13 +26,13 @@ Rules (an address A is "in TSB" when $8000 <= A <= $CFFF, the RAM TSB Neo occupi
   i   info only: LOAD name,dev,1 with no address (target known only from the file header). Not a flag
       at RUN: the LOAD-time check below covers it.
 
-Targets (--target, default ultra51; phase B1): the rules above are for Ultra-51 (BASIC up to $CFFF). For Ultra-38
+Targets (--target, default ultra51; phase B1): the rules above are for Ultra-51 (BASIC up to $CFFF). For Ultra
 (BASIC $0801-$9FFF, Neo's $C000-$CFFF layout kept, TSB code in flash) "in TSB" is narrower:
   ultra38  N1-N4/N6 for $8000-$BFFF (Neo's code there is gone: $8000-$9FFF is BASIC RAM, $A000-$BFFF is RAM under
            the BASIC ROM). In $C000-$CFFF data stays where Neo has it, so only SYS into Neo's code there
            ($C750-$C9CE, $CC00-$CFFF) and POKE/D!POKE into $C750-$C9CE (code patches) flag. SYS $C000 does not:
            Neo's one-shot memhook there is only called by the disk loader, and demos SYS their own code they
-           LOADed to $C000 (DIRSELECT, EXTINSTALLER), which works the same in Ultra-38.
+           LOADed to $C000 (DIRSELECT, EXTINSTALLER), which works the same in Ultra.
            No N5 (colour data and MEM screen stay at $C000/$CC00), no remap. X: POKE 56,hi exempts hi..$9F only.
            LOAD-time: header address in $8000-$BFFF.
 
@@ -77,7 +77,7 @@ def in_tsb(a):
 
 
 def in_code(a, name):
-    """Ultra-38: an address in Neo's code inside $C000-$CFFF that this access would still break."""
+    """Ultra: an address in Neo's code inside $C000-$CFFF that this access would still break."""
     areas = T["sys_code"] if name == "SYS" else T["poke_code"] if name.endswith("POKE") else []
     return any(lo <= a <= hi for lo, hi in areas)
 

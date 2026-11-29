@@ -1,10 +1,10 @@
 ; -----------------------------------------------------------------------------
-; TSB Ultra-38 B2.1 speed spike - EasyFlash ROML bank 0 launcher
+; TSB Ultra B2.1 speed spike - EasyFlash ROML bank 0 launcher
 ;
 ; ef_boot.a (ROMH bank 0) puts the EasyFlash into 8K mode, bank 0, and enters the
 ; KERNAL reset, which starts this through CBM80. It copies the spike image
 ; (build/u38/b21/img.bin: TSB Neo with every crossing routed through the
-; Ultra-38 stubs, $6000-$cfff) from ROML banks 1-4 to RAM, switches the
+; Ultra stubs, $6000-$cfff) from ROML banks 1-4 to RAM, switches the
 ; cartridge off, installs the RAM core ($dfxx, $ffxx) and starts TSB Neo's COLD.
 ; -----------------------------------------------------------------------------
 

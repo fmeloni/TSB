@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase B2.2: Ultra-38 flash spike (build/u38_spike.crt) tests on one machine.
+"""Phase B2.2: Ultra flash spike (build/u38_spike.crt) tests on one machine.
 
   tests/u38_spike.py [--video pal|ntsc] [--kernal stock|jiffy] [--dos stock|jiffy] [--quick]
 
@@ -67,7 +67,7 @@ def go_tests(bad):
     t = "\n".join(st.lines())
     if "38911 BASIC BYTES FREE" not in t or "BASIC V2" not in t: bad.append("GO 64: no stock start-up screen")
     vec = [ram[0x300 + 2 * i] | ram[0x301 + 2 * i] << 8 for i in range(6)]
-    if any(0xDF00 <= x < 0xE000 for x in vec): bad.append("GO 64: BASIC vectors still point to the Ultra-38 stubs")
+    if any(0xDF00 <= x < 0xE000 for x in vec): bad.append("GO 64: BASIC vectors still point to the Ultra stubs")
     if vicemon.machine()[1] == "stock" and ram[0x0300:0x030C] != bytes.fromhex("8be383a47ca51aa7e4a786ae"):
         bad.append("GO 64: BASIC vectors not stock")
     st, ram = run("go neo\r", 1200)
