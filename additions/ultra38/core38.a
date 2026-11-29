@@ -191,6 +191,20 @@ e_igone2 lda #U38_IGONE_BANK
 	sta EF_BANK
 	pla
 	jmp U38_IGONE2
+; sintprt0's call of stateofdo (DO/ELSE/DONE) in another bank, with a plain 2-byte return frame: TSB Neo's do2
+; pulls it (pla pla) and goes on; otherwise stateofdo returns to c_sbret, which goes back to sintprt0's bank
+c_sbdo	sta t_a
+	lda #U38_SBDO_BANK
+	sta core_bank
+	sta EF_BANK
+	lda t_a
+	jmp stateofdo
+c_sbret	sta t_a
+	lda #U38_IGONE_BANK
+	sta core_bank
+	sta EF_BANK
+	lda t_a
+	jmp u38_sbcont
 }
 e_ieval	lda #U38_IEVAL_BANK
 	sta core_bank

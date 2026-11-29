@@ -766,7 +766,11 @@ class FlashGen(Gen):
         sg = [i for i in self.ins if L["sgetari"] < i["addr"] < L["sgetari"] + 12 and i["mn"] == "bcs"][0]
         lines[sg["line"] - 1] = "u38_sgari7" + lines[sg["line"] - 1]
         sd = [i for i in self.ins if L["sintprt0"] < i["addr"] < L["sintprt0"] + 6 and i["opnd"] == "stateofdo"][0]
-        lines[sd["line"] - 1] = "u38_sbdo" + lines[sd["line"] - 1]
+        # stateofdo (DO/ELSE/DONE, part C) may drop its caller's return (do2: pla pla) and continue: sintprt0 pushes
+        # a plain return to c_sbret (common block, back to its bank) and jumps through c_sbdo, no far-call frame
+        lines[sd["line"] - 1] = ("u38_sbdo\tsta t_a\t; u38: jsr stateofdo, one 2-byte frame (do2 pulls it)\n"
+                                 "\tlda #>(c_sbret - 1)\n\tpha\n\tlda #<(c_sbret - 1)\n\tpha\n\tlda t_a\n"
+                                 "\tjmp c_sbdo\nu38_sbcont")
         # --- O3: TSB's ROM-call helper without the port save/restore and the $54 JMP ------------------------------
         p0, p1 = ln_of("pspeibe"), ln_of("prestor")
         end = p1
@@ -1012,7 +1016,8 @@ class FlashGen(Gen):
         import json
         json.dump(PARTS, open(os.path.join(out, "parts.json"), "w"))
         eb = {"IGONE": "sbasbef", "IEVAL": "sgetari", "IERROR": "warmstart", "IMAIN": "sloop", "ICRNCH": "tokenize",
-              "IQPLOP": "slist", "BRK": "sbrk", "LOAD": "sysload", "SAVE": "syssave", "IRQ": "sirq", "NMI": "snmi"}
+              "IQPLOP": "slist", "BRK": "sbrk", "LOAD": "sysload", "SAVE": "syssave", "IRQ": "sirq", "NMI": "snmi",
+              "SBDO": "stateofdo"}
         open(os.path.join(out, "entrybanks.a"), "w").write(
             "".join("\tU38_%s_BANK = %d\n" % (k, self.bank[part_of(L[v])]) for k, v in eb.items()))
         open(os.path.join(out, "common.a"), "w").write(

@@ -45,6 +45,11 @@ launcher
 	dex
 	cpx #$ff
 	bne -
+	ldx #9			; the REU decodes A0-A4 only: the copy above also wrote its registers (mirrors
+-	lda reuinit,x		; every 32 bytes). Power-on values again ($df01-$df0a; EasyFlash RAM there is unused)
+	sta $df01,x
+	dex
+	bpl -
 	ldx #U38_FF_LEN - 1	; RAM under the KERNAL $ff40-$ffff
 -	lda ffimg,x
 	sta $ff40,x
@@ -58,6 +63,8 @@ launcher
 	bpl -
 	jmp $0200
 
+reuinit	!byte $10, $00, $00, $00, $00, $00, $ff, $ff, $1f, $3f	; command (no DMA), C64/REU address, bank, length,
+					; IRQ mask, address control
 tstart
 !pseudopc $0200 {
 	lda #1			; core bank

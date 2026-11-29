@@ -56,6 +56,10 @@ def main(a):
     ram[L["c7_start"] - 0xC000:L["c7_start"] - 0xC000 + nc] = R(0x0E00, nc)
     open(os.path.join(bd, "ram_c000.bin"), "wb").write(bytes(ram))
     df = R(0x0C00, L["u38_df_end"] - L["u38_df_image"]); ff = R(L["u38_ff_image"], L["u38_ff_end"] - L["u38_ff_image"])
+    # the REU decodes A0-A4 only: copying the core to $df0b+ writes its command register at $df21, $df41, ...;
+    # a byte with bits 7 and 4 set there would start a DMA during the copy (the launcher resets the registers after)
+    bad = ["$%04X=$%02X" % (0xDF0B + i, b) for i, b in enumerate(df) if (0xDF0B + i) & 0x1F == 1 and b & 0x90 == 0x90]
+    if bad: raise SystemExit("u38crt: RAM core byte would start an REU DMA when copied: " + ", ".join(bad))
     open(os.path.join(bd, "df.bin"), "wb").write(df); open(os.path.join(bd, "ff.bin"), "wb").write(ff)
     acme = os.environ.get("ACME", "acme")
     ad = os.path.join(ROOT, "additions/ultra38")
