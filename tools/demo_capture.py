@@ -453,6 +453,21 @@ def text_problems(sc, res):
     return bad
 
 
+def intended(sc, cp):
+    """The reason text if checkpoint cp is an intended difference of this CRT (scenario field "intended":
+    [{"crt": regex on the CRT name, "caps": [checkpoint dirs], "why": "..."}]); those checkpoints are compared
+    with tests/golden/ultra/<golden path>/<cp> instead (captured on the Ultra CRT, checked by hand)."""
+    for k in sc.get("intended", []):
+        if re.fullmatch(k["crt"], CRT_NAME) and cp in k["caps"]: return k["why"]
+    return None
+
+
+def cp_golden(sc, gdir, cp):
+    if not intended(sc, cp): return os.path.join(gdir, cp)
+    rel = os.path.relpath(os.path.abspath(gdir), os.path.join(ROOT, "tests/golden"))
+    return os.path.join(ROOT, "tests/golden/ultra", rel, cp)
+
+
 def compare(sc, res, gdir):
     bad = [res["error"]] if res["error"] else []
     bad += text_problems(sc, res)
@@ -463,9 +478,10 @@ def compare(sc, res, gdir):
     parts = [p for p in sc.get("compare", deflt) if p not in sc.get("ignore", [])]
     for i, (label, st, _, _) in enumerate(res["checkpoints"]):
         for k in parts:
-            f = os.path.join(gdir, got[i], "vars.txt" if k == "vars" else k + ".bin")
+            gd = cp_golden(sc, gdir, got[i])
+            f = os.path.join(gd, "vars.txt" if k == "vars" else k + ".bin")
             want, got_ = (open(f, "rb").read() if os.path.exists(f) else b""), getattr(st, k)
-            r = os.path.join(gdir, got[i], "charset.rom.txt")
+            r = os.path.join(gd, "charset.rom.txt")
             if k == "charset" and os.path.exists(r):   # ROM-derived charset: compare by hash
                 want = open(r).read().split("\n")[1].split()[1]; got_ = hashlib.sha1(got_).hexdigest()
             if k == "screen": got_ = machine_screen(got_)

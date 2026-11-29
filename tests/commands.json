@@ -514,6 +514,16 @@
      "max": 1200,
      "cap": "cold"
     }
+   ],
+   "intended": [
+    {
+     "crt": "(?i)(u38|ultra).*",
+     "caps": [
+      "07_cold",
+      "08_final"
+     ],
+     "why": "COLD restarts TSB Ultra with its own start-up screen (decision 9 of 29 Nov): blue, upper case, 38911 + Ultra memory"
+    }
    ]
   },
   {

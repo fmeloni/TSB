@@ -712,6 +712,41 @@ class FlashGen(Gen):
             setline(v, r"^%s(\s+!wo\s+)\S+" % v, r"%s_neo\1rv_%s__A-1" % (v, t[3:]))
         # NRM: TSB.MEM is TSB Neo's own $CC00 code (RENUMBER, PLACE), which is in flash: nothing to load
         setline("patchan", r"jsr \w*loadext", "clc\t; u38: TSB.MEM is in flash (no load)")
+        # outpos (PLACE) pushes the array indices and jumps to $B2EA, which pulls them and returns to outpos's caller:
+        # a return frame into TSB state (bank, u38_rcback-1) goes under the indices; the jmp stays an exit (RX)
+        op = [i for i in self.ins if i["addr"] == L["outpos"]][0]
+        lines[op["line"] - 1] += ("\n\tlda core_bank\t; u38: return frame for $b2ea's rts\n\tpha\n"
+                                  "\tlda #>(u38_rcback - 1)\n\tpha\n\tlda #<(u38_rcback - 1)\n\tpha")
+        # TRACE prints keywords from V2's table in the BASIC ROM ($A09E, trace4) or TSB's (tabbef, tr3) through ($20),y
+        # in trace7: reads with the pointer in $A0xx-$A1xx go to the ROM (u38_rd20)
+        n_rd20 = 0
+        for i in self.ins:
+            if L["trace7"] <= i["addr"] < L["tr3"] and i["mn"] == "lda":
+                t2 = re.sub(r"\blda\s+\(\$20\),\s*y", "jsr u38_rd20", lines[i["line"] - 1])
+                if t2 != lines[i["line"] - 1]: lines[i["line"] - 1] = t2; n_rd20 += 1
+        assert n_rd20 == 2, n_rd20
+        # TSB.EXT (DOS Wedge, loaded by INST to $CC00) ends its NRM path with jsr basromein ($8e3a), jsr dec7a ($8e31)
+        # and jmp $959f (allnrm after "beq nrm3"): INST patches those three in RAM (u38_extpatch, part of allnrm)
+        bi = [i for i in self.ins if L["befinst"] <= i["addr"] < L["befinst"] + 16 and i["mn"] == "bcs"][0]
+        lines[bi["line"] - 1] += "\n\tjsr u38_extpatch\t; u38: TSB.EXT's calls into TSB Neo"
+        bn = [i for i in self.ins if L["allnrm"] <= i["addr"] < L["nrm3"] and i["mn"] == "beq"][1]
+        lines[bn["line"] - 1] += "\nu38_nrmcont\t; u38: TSB.EXT's jmp $959f lands here (u38_nrmw)"
+        # rtc2 (CENTER, RETRACE) prints ($22) with length $69 through $ab24; RETRACE's text (version) is in flash
+        r2 = [i for i in self.ins if L["rtc2"] <= i["addr"] < L["rtc2"] + 12 and i["mn"] == "jsr" and i["val"] == 0xAB24][0]
+        t2 = re.sub(r"\bjsr\s+(\$ab24|rc_ab24)\b", "jsr u38_strout", lines[r2["line"] - 1])
+        assert t2 != lines[r2["line"] - 1], lines[r2["line"] - 1]
+        lines[r2["line"] - 1] = t2
+        # the KERNAL's IOINIT ($fda3, start-up and COLD) writes $37 to the port: TSB state again right after it
+        # (otherwise the next IRQ takes the flash code for BASIC state and returns with the cartridge off)
+        n_io = 0
+        for i in self.ins:
+            if i["mn"] == "jsr" and i["val"] == 0xFDA3 and self.region(i["addr"]) != "other":
+                lines[i["line"] - 1] += "\n\tpha\t\t; u38: TSB state after IOINIT\n\tlda #ST_TSB\n\tsta CPU_PORT\n\tpla"; n_io += 1
+        assert n_io == 2, n_io
+        # the overlay names: loadext takes the high byte from names for all of them (one page, 21 bytes)
+        nm = [k for k, l in enumerate(lines) if re.match(r"^names\b", l)]
+        assert len(nm) == 1
+        lines[nm[0]] = "!if >* != >(* + 20) { !align 255, 0 }\t; u38: TSB Neo's names stay in one page\n" + lines[nm[0]]
         # MEMPEEK and the REU DMA trigger switch the KERNAL (and the ROMs) off around one access: RAM helpers
         n0 = ln_of("fnmempeek")
         blk = [i for i in self.ins if L["fnmempeek"] < i["addr"] < L["fnmempeek"] + 20]
@@ -744,7 +779,7 @@ class FlashGen(Gen):
         # --- rename thunk references per part; port helpers called from another part -> per-bank copy ---------------
         refs = collections.defaultdict(set)
         TH = re.compile(r"\b((?:rc|rx|rt|rcs|fc|fj|ft)_\w+|rc_help|rc_pspe|romrd_a32[67]|tsberrs_u38|ev_csg|ev_getdbl|"
-                        r"h_ora|h_and|h_eor|h_tst|h_chrand|u38_setvec|u38_toul3go|rv_renum|rv_place)\b")
+                        r"h_ora|h_and|h_eor|h_tst|h_chrand|u38_setvec|u38_toul3go|rv_renum|rv_place|u38_rd20|u38_extpatch|u38_strout)\b")
 
         def rename(text, part):
             out_l = []
@@ -1060,7 +1095,8 @@ class FlashGen(Gen):
                            "\t%s\n+\tpla\n\tplp\n\t%s\n++\tpla\n\tplp\n\t%s" % (S, t[0x2C], t[0x25], t[0xF7]))
             elif n in SPECIAL:
                 txt = SPECIAL[n].replace("{S}", S).replace("{B}", bk).replace(
-                    "{TB}", str(self.bank[part_of(self.labels["tsbf0"])]))
+                    "{TB}", str(self.bank[part_of(self.labels["tsbf0"])])).replace(
+                    "{VB}", str(self.bank[part_of(self.labels["version"])]))
                 for tab in re.findall(r"\{(\w+)\}", txt):     # data tables used by a helper: copy if in another part
                     a0 = self.labels[tab]
                     if part_of(a0) == k: txt = txt.replace("{%s}" % tab, tab)
@@ -1245,6 +1281,23 @@ SPECIAL = {
                    "te_tsb{S}\tlda #{TB}\t\t; TSB's own text in flash (the message table's bank)\n\tjsr u38_farrd\n\tjmp te_out{S}\n"
                    "te_ram{S}\tlda ($22),y\nte_out{S}\tphp\n\tand #$7f\n\tjsr bsout\n\tiny\n\tplp\n\tbpl te_lp{S}\n\trts\n"
                    "rd22{S}\t+RC rd_22, {B}",
+    # ($20),y with the pointer in $A000-$A1FF (V2's keyword table) read from the BASIC ROM; X, Y kept, N/Z from the byte
+    "u38_rd20": "u38_rd20{S}\n\tlda $21\n\tcmp #$a0\n\tbcc r20_d{S}\n\tcmp #$a2\n\tbcs r20_d{S}\n\tlda $23\n\tpha\n"
+                "\tlda $22\n\tpha\n\tlda $20\n\tsta $22\n\tlda $21\n\tsta $23\n\tjsr r20_rd{S}\n\tsta u38_frsave\n"
+                "\tpla\n\tsta $22\n\tpla\n\tsta $23\n\tlda u38_frsave\n\trts\nr20_d{S}\tlda ($20),y\n\trts\n"
+                "r20_rd{S}\t+RC rd_22, {B}",
+    # INST: TSB.EXT as on the TSB Neo disk calls TSB Neo at $8e3a/$8e31 and jumps to $959f on NRM; patched in RAM
+    "u38_extpatch": "u38_extpatch{S}\n\tldx #6\nxp_c{S}\tlda $cf59,x\n\tcmp xp_t{S},x\n\tbne xp_x{S}\n\tdex\n\tbpl xp_c{S}\n"
+                    "\tlda $cf69\n\tcmp #$4c\n\tbne xp_x{S}\n\tlda $cf6a\n\tcmp #$9f\n\tbne xp_x{S}\n\tlda $cf6b\n\tcmp #$95\n"
+                    "\tbne xp_x{S}\n\tlda #$2c\t\t; jsr basromein -> bit $8e3a (Ultra runs it in TSB state)\n\tsta $cf59\n"
+                    "\tlda #<u38_nrmw{S}\t; jsr dec7a: jmp dec7a + allnrm's continuation (flash, this bank)\n"
+                    "\tsta $cf67\n\tlda #>u38_nrmw{S}\n\tsta $cf68\n\tlda #$4c\n\tsta $cf66\nxp_x{S}\tclc\n\trts\n"
+                    "xp_t{S}\t!byte $20, $3a, $8e, $a9, $00, $a8, $91\n"
+                    "u38_nrmw{S}\tlda $7a\n\tbne +\n\tdec $7b\n+\tdec $7a\n\tjmp u38_nrmcont",
+    # $ab24 for rtc2: a string in $A000-$BFFF is TSB's own text in flash (RETRACE: version), printed with far reads
+    "u38_strout": "u38_strout{S}\n\tlda $23\n\tcmp #$a0\n\tbcc so_rom{S}\n\tcmp #$c0\n\tbcs so_rom{S}\n\tldy #0\n"
+                  "so_lp{S}\tcpy $69\n\tbeq so_x{S}\n\tlda #{VB}\t\t; bank of TSB Neo's version text\n\tjsr u38_farrd\n"
+                  "\tjsr bsout\n\tiny\n\tbne so_lp{S}\nso_x{S}\trts\nso_rom{S}\tlda $69\nso_rc{S}\t+RC $ab24, {B}",
     "ev_csg": "ev_csg{S}\t+EV_JMP csgetari1",
     "ev_getdbl": "ev_getdbl{S}\t+EV_PUSH getdouble",
     "h_ora": "h_ora{S}\n\tpha\n\tlda #$09\n\tsta k_op\n\tpla\n\tjmp k_rmw",

@@ -106,7 +106,7 @@ class Vice:
         # Power-on RAM: VICE's plain pattern, no random bit flips (default RAMInitRandomChance 10 flips ~2% of the
         # bytes with a time-based seed, so runs started in the same second agree and others don't: step 2.0
         # finding 6, e.g. the sprite 7 pointer at $07FF that CLS leaves alone). -seed fixes any other randomness.
-        args += ["-raminitrandomchance", "0", "-seed", "1"]
+        args += ["-raminitrandomchance", "0", "-seed", "1", "-jamaction", "2"]   # JAM: stop in the monitor (no dialog)
         args += machine_args()
         if warp: args.append("-warp")
         if crt and crt != "-": args += ["-cartcrt", crt]

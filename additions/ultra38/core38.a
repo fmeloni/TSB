@@ -108,6 +108,13 @@
 	sta $01fd
 !if .b < 0 { lda core_bank } else { lda #.b }
 	sta $01fb
+	stx t_p			; called with SP >= $f8 (COLD: the start message's NEW): move SP below the frame,
+	tsx			; or rc_stub's jsr overwrites it (the stack below is discarded by CLR anyway)
+	cpx #$f8
+	bcc +
+	ldx #$f7
+	txs
++	ldx t_p
 	lda #<.t
 	sta jv+1
 	lda #>.t
@@ -393,7 +400,9 @@ rc_stub		lda #ST_BASIC
 		sta EF_CTRL
 		lda t_a
 		jsr jv
-		php
+; u38_rcback: return into TSB state from a BASIC routine. A frame (bank, then u38_rcback-1) pushed under data that a
+; BASIC routine pulls before its rts gets back here (TSB Neo's outpos: jmp $b2ea pulls the array indices)
+u38_rcback		php
 		sta t_a
 		lda #ST_TSB
 		sta CPU_PORT
