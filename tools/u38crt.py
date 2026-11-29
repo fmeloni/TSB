@@ -38,16 +38,23 @@ def main(a):
     for k, s, e, b in u38gen.PARTS:
         if not b: continue
         bank = bytearray(b"\xff" * 0x2000)
-        # part: real addresses as in TSB Neo (size-preserving rewrite), at $A000 in the bank
-        ps = s if k != "C" else s
-        part = R(s, e - s)
-        bank[0:len(part)] = part
+        n = L["part%s_end" % k] - 0xA000                     # part code at $A000 (assembled at real part<k>_real)
+        assert L["part%s_real_end" % k] - L["part%s_real" % k] == n, k
+        bank[0:n] = R(L["part%s_real" % k], n)
         xs, xe = L["%s_x_start" % k], L["%s_x_end" % k]
-        assert xs == 0xA000 + len(part), (k, hex(xs), len(part))
-        bank[xs - 0xA000:xe - 0xA000] = R(0x1000 * b, xe - xs)
+        assert xs == 0xA000 + n, (k, hex(xs), n)
+        bank[xs - 0xA000:xe - 0xA000] = R(L["%s_x_real" % k], xe - xs)
         bank[u38gen.COMMON_AT - 0xA000:u38gen.COMMON_AT - 0xA000 + len(common)] = common
         romh[b] = bytes(bank)
-    open(os.path.join(bd, "ram_c000.bin"), "wb").write(R(0xC000, 0x1000))
+    # RAM image $C000-$CFFF: TSB Neo's data; its former code areas are free ($CC00-$CFFA: MEM screen and extensions)
+    # or hold Ultra's RAM code: part S and the helpers at $C750-$C9CE
+    ram = bytearray(R(0xC000, 0x1000))
+    ram[0x750:0x9CF] = bytes(0x9CF - 0x750); ram[0xC00:0xFFB] = bytes(0xFFB - 0xC00)
+    ns = L["partS_end"] - u38gen.U38_C7_AT
+    ram[0x750:0x750 + ns] = R(L["partS_real"], ns)
+    nc = L["c7_end"] - L["c7_start"]
+    ram[L["c7_start"] - 0xC000:L["c7_start"] - 0xC000 + nc] = R(0x0E00, nc)
+    open(os.path.join(bd, "ram_c000.bin"), "wb").write(bytes(ram))
     df = R(0x0C00, L["u38_df_end"] - L["u38_df_image"]); ff = R(L["u38_ff_image"], L["u38_ff_end"] - L["u38_ff_image"])
     open(os.path.join(bd, "df.bin"), "wb").write(df); open(os.path.join(bd, "ff.bin"), "wb").write(ff)
     acme = os.environ.get("ACME", "acme")
@@ -64,7 +71,7 @@ def main(a):
     romh[0] = open(os.path.join(bd, "boot.bin"), "rb").read()
     roml = {k: v + b"\xff" * (0x2000 - len(v)) for k, v in roml.items()}
     assert all(len(v) == 0x2000 for v in list(roml.values()) + list(romh.values())), [(k, len(v)) for k, v in romh.items()]
-    open(out, "wb").write(mkcrt.easyflash("TSB ULTRA SPIKE B2.2", roml, romh))
+    open(out, "wb").write(mkcrt.easyflash("TSB ULTRA", roml, romh))
     print(f"{out}: ROML banks {sorted(roml)}, ROMH banks {sorted(romh)}; common block {len(common)} bytes at "
           f"${u38gen.COMMON_AT:04X}; RAM core {len(df)}+{len(ff)} bytes")
 

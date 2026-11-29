@@ -178,6 +178,13 @@ e_igone	lda #U38_IGONE_BANK
 	sta EF_BANK
 	pla
 	jmp U38_IGONE
+!ifdef U38_HAS_IGONE2 {
+e_igone2 lda #U38_IGONE_BANK
+	sta core_bank
+	sta EF_BANK
+	pla
+	jmp U38_IGONE2
+}
 e_ieval	lda #U38_IEVAL_BANK
 	sta core_bank
 	sta EF_BANK
@@ -308,7 +315,11 @@ c_nmiret pla
 	sta core_bank
 	sta EF_BANK
 	pla
+!ifdef U38_C7_AT {
+	sta u_nmiport		; restored by u_nmix (RAM at $C7xx: the port may hold the char ROM in)
+} else {
 	sta CPU_PORT
+}
 	lsr
 	lda #EF_ON
 	bcc +
@@ -409,7 +420,8 @@ u_irq		lda CPU_PORT
 u_irqx		sta EF_CTRL
 		jmp $ea31
 
-; NMI through $0318, from the KERNAL's $fe43
+!ifndef U38_C7_AT {
+; NMI through $0318, from the KERNAL's $fe43 (the Ultra CRT has it at $C7xx: U38_C7_IMAGE)
 u_nmi		pha
 		lda CPU_PORT
 		pha
@@ -420,6 +432,7 @@ u_nmi		pha
 u_nmix		sta EF_CTRL
 		pla
 		rti
+}
 
 ; return trampoline for handlers that end with rts (TSB functions, ICRNCH): BASIC state
 ev_ret		php
@@ -509,4 +522,37 @@ ff_free
 		!word ram_irq		; $fffe IRQ/BRK
 }
 u38_ff_end
+}
+
+; -----------------------------------------------------------------------------
+; Part 3 (Ultra CRT): always-visible RAM at U38_C7_AT ($C750-$C9CE, where TSB Neo
+; had code that is in flash now). Visible in every CPU port state, also with the
+; char ROM in, so the NMI entry lives here. Plus the fast paths for the two hot
+; BASIC vectors (O1 IEVAL, O2 IGONE), which run in BASIC state and enter flash
+; only when TSB code is needed.
+; -----------------------------------------------------------------------------
+!macro U38_C7_CORE {
+; NMI through $0318, from the KERNAL's $fe43: I/O on first (the char ROM may be in)
+u_nmi		pha
+		lda CPU_PORT
+		pha
+		ora #$04
+		sta CPU_PORT
+		lda core_bank
+		pha
+		jsr ton
+		jmp c_nmi
+u_nmix		sta EF_CTRL		; cartridge state of the interrupted code, then its port
+		lda u_nmiport
+		sta CPU_PORT
+		pla
+		rti
+u_nmiport	!byte 0
+; second IGONE entry: TSB's statement hook after its CHRGET (fast path below)
+u_igone2	pha
+		lda #ST_TSB
+		sta CPU_PORT
+		lda #EF_ON
+		sta EF_CTRL
+		jmp e_igone2
 }

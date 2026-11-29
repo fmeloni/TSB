@@ -3,8 +3,8 @@
 
   tests/u38_spike.py [--video pal|ntsc] [--kernal stock|jiffy] [--dos stock|jiffy] [--quick]
 
-  1. start-up screen: border/background 6, text 15, rows 1 and 3 exactly as specified (12 Nov amendment), READY.
-     on row 5; compared with tests/golden/u38_boot (screen, colour RAM, VIC registers); MEMSIZ $A000
+  1. start-up screen: border/background 6, text 15, rows 1, 3 and 4 exactly as specified (amended 29 Nov), READY.
+     on row 6; compared with tests/golden/u38_boot (screen, colour RAM, VIC registers); MEMSIZ $A000
   2. GO 64: stock C64 (38911 BYTES FREE, BASIC vectors stock); GO NEO: TSB Neo 2.60.228 (30719, "tuned", its code
      $8000-$BFFF byte-identical to build/tsbneo_ref.bin); GO TO in a program still a jump; GO 51: ?SYNTAX ERROR as V2
   3. subset scenarios tests/u38.json against TSB Neo's goldens (tests/golden/u38): dispatch, PRINT AT, DO/DONE/ELSE,
@@ -22,6 +22,7 @@ CRT = os.path.join(ROOT, "build/u38_spike.crt")
 LBL = os.path.join(ROOT, "build/u38/fl/img.lbl")
 ROW1 = "     *** COMMODORE 64 TSB ULTRA ***"
 ROW3 = " 64K RAM SYSTEM 38911 BASIC BYTES FREE"
+ROW4 = "      8192 ULTRA MEMORY BYTES FREE"
 
 
 def labels(p):
@@ -39,7 +40,8 @@ def boot_screen(bad):
         lines = st.lines()
         if lines[1] != ROW1: bad.append(f"start-up row 1 {lines[1]!r}")
         if lines[3] != ROW3: bad.append(f"start-up row 3 {lines[3]!r}")
-        if lines[5] != "READY.": bad.append(f"start-up row 5 {lines[5]!r}")
+        if lines[4] != ROW4: bad.append(f"start-up row 4 {lines[4]!r}")
+        if lines[6] != "READY.": bad.append(f"start-up row 6 {lines[6]!r}")
         if st.vic[7] != 6 or st.vic[8] != 6: bad.append(f"border/background {st.vic[7]}/{st.vic[8]}, want 6/6")
         if any(st.color[40 + i] != 15 for i in range(5, 35)): bad.append("row 1 not in colour 15")
         ram = v.mem(0x0000, 0xFFFF, "ram")

@@ -281,9 +281,27 @@ def raw_names(d64):
     return out
 
 
+NEO_LOOK = False   # set in main(): Ultra CRTs (name u38* / ultra*) get TSB Neo's start state (neo_look)
+
+
+def neo_look(v):
+    """TSB Ultra starts with its own screen (blue, upper case, 38911 + Ultra memory). Neo's goldens were captured
+    after Neo's start screen, so for an Ultra CRT the harness puts Neo's start state back before the scenario runs:
+    screen text, colour RAM, the screen editor's variables ($D0-$F4, $0286-$0292), character set and colours
+    (tests/golden/neo_boot/state.json). An intended difference of the start-up screen, nothing else."""
+    s = json.load(open(os.path.join(ROOT, "tests/golden/neo_boot/state.json")))
+    v.poke(0x0400, bytes.fromhex(s["screen"]), "ram")
+    v.poke(0xD800, bytes.fromhex(s["color"]), "io")
+    v.poke(0x00D0, bytes.fromhex(s["zp_d0_f4"]), "ram")
+    v.poke(0x0286, bytes.fromhex(s["p0286_0292"]), "ram")
+    v.poke(0xD018, [s["d018"]], "io"); v.poke(0xD020, [s["d020"]], "io"); v.poke(0xD021, [s["d021"]], "io")
+
+
 def load_and_run(v, raw_name, first=True):
     """(Wait for READY. at boot,) LOAD the program and RUN it; returns once BASIC's RUN handler ($A871) runs."""
-    if first: wait_stable(v, 60, 1200)
+    if first:
+        wait_stable(v, 60, 1200)
+        if NEO_LOOK: neo_look(v)
     v.watch = None
     v.type(b'LOAD"' + raw_name + b'",8\rRUN\r')
     if not v.run_until(0xA871, 6000): raise RuntimeError("program did not start (RUN not reached)")
@@ -295,6 +313,7 @@ def inject_and_run(v, path):
     """Wait for READY., tokenize a text program (tools/tsblist.crunch = TSB's tokenizer), poke it to $0801,
     set the end-of-program pointer and RUN it."""
     wait_stable(v, 60, 1200)
+    if NEO_LOOK: neo_look(v)
     lines = [l.rstrip("\n") for l in open(path, encoding="utf-8") if l.strip() and not l.lstrip().startswith(";")]
     prg = tsblist.make_prg(lines)
     v.poke(0x0801, prg[2:], "ram")
@@ -479,6 +498,9 @@ def main(a):
     global JIFFY_KERNAL, CRT_NAME
     JIFFY_KERNAL = vicemon.machine()[1] == "jiffy"
     CRT_NAME = os.path.splitext(os.path.basename(opts["--crt"]))[0]
+    global NEO_LOOK
+    NEO_LOOK = bool(re.match(r"(u38|ultra)", CRT_NAME, re.I)) and CRT_NAME != "TSBUltra" and "--no-neo-look" not in args
+    args = [x for x in args if x != "--no-neo-look"]
     if not args: print(__doc__); return 2
     mode, names = args[0], args[1:]
     if mode == "capture" and vicemon.machine_name() != "pal-stock-stock" and "--golden" not in explicit:
