@@ -80,7 +80,10 @@ is used; the Classic Simons slot is dropped.
      Neo's $C000 layout kept)".
   12. Real-hardware test of build/u38_spike.crt: pending Fafa's EasyFlash 3; B3 goes ahead meanwhile. Old-NTSC
      (6567R56A) stays optional until Fafa says what his NTSC machine is.
-- B3 (in progress): reports/B3-port.md.
+- B3 (done, reports/B3-port.md): build/u38_spike.crt = TSB Ultra (9 ROMH banks). Commands 22/22 (COLD's start-up
+  screen intended), Ultra demo set 26/29 scenarios; DIRSELECT, EXTINSTALLER, SOUND2 use Neo's code/table at $8xxx
+  (Neo-only, B4.4 rules proposed in the report). D4 met: median +4.5% / worst +11.4% (PAL), +4.4% / +11.3% (NTSC).
+  Open: REU + EasyFlash RAM bus conflict on real hardware, D-2.0b, bank 1 and always-visible RAM full.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
@@ -240,6 +243,13 @@ the cartridge ships as TSB Neo + GO 64 only.
   the V2 IEVAL path); CLR/NEW reset SP to $FA keeping one return; $E3BF writes $01FC/$01FD; the KERNAL reset looks
   for CBM80 before it sets $01 (set $37 first); TSB Neo's RAM NMI vector does not restore the port (Neo cannot take NMIs
   while its KERNAL is off).
+- Ultra facts (B3, VICE): the REU decodes A0-A4 only (registers mirrored every 32 bytes over $DF00-$DFFF), so
+  writes to the RAM core at $DF0B+ also hit REU registers; runtime core variables sit at mirror offsets $0B-$1F, and
+  the launcher restores the REU's power-on values after copying the core. An interrupt with $01 bit 0 clear may come
+  from user code at $A000 with the cartridge off: `cartst` checks the signature $A5 $5C at $B800 (common block).
+  Ultra CRTs: the harness applies Neo's start state ("Neo look"); intended per-checkpoint differences are a
+  scenario's `intended` list (goldens in tests/golden/ultra/); tests/matrix.sh runs only the Ultra demo set on them.
+  `make bench-ultra` = the D4 table; tests/u38_ultra_ram.py = decision 6's $A000 test.
 - ACME is needed for `make build` (`brew install acme`, or tools/setup-linux.sh on Linux).
 
 ## Rules

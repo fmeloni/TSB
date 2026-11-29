@@ -3,7 +3,7 @@
 ACME ?= acme
 BUILD := build
 
-.PHONY: all build test test-demos test-commands bench bench38 test-u38 clean
+.PHONY: all build test test-demos test-commands bench bench38 bench-ultra test-u38 clean
 all: build
 
 build: $(BUILD)/tsbneo_disk.prg $(BUILD)/tsbneo_cart.bin $(BUILD)/TSBUltra.crt $(BUILD)/spike21.crt $(BUILD)/u38_b21.crt \
@@ -115,6 +115,18 @@ bench38: build
 	  python3 tools/u38demotime.py --video $$v --crt $(BUILD)/u38_b21.crt --out $(BUILD)/u38/bench/demo_b21_$$v.json fontdemo2_dmo fade_dmo do_test_dmo > /dev/null & \
 	  wait; done
 	python3 tools/u38compare.py
+
+# Phase B3: cycle-exact timing of tests/bench/*.bas on TSB Neo, the Ultra flash CRT and a stock C64, PAL and NTSC;
+# prints the D4 table of reports/B3-port.md (~10 min).
+bench-ultra: build
+	mkdir -p $(BUILD)/u38/bench3
+	for v in pal ntsc; do for f in tests/bench/*.bas; do b=$$(basename $$f .bas); \
+	  python3 tools/u38bench.py --video $$v --crt $(TSB_CRT) --out $(BUILD)/u38/bench3/neo_$${v}_$$b.json $$f > /dev/null & \
+	  python3 tools/u38bench.py --video $$v --crt $(BUILD)/u38_spike.crt --events $(BUILD)/u38/fl/img.lbl \
+	    --out $(BUILD)/u38/bench3/ultra_$${v}_$$b.json $$f > /dev/null & \
+	  done; wait; for f in tests/bench/v2_*.bas; do b=$$(basename $$f .bas); \
+	  python3 tools/u38bench.py --video $$v --stock --out $(BUILD)/u38/bench3/stock_$${v}_$$b.json $$f > /dev/null & done; wait; done
+	python3 tools/u38b3table.py
 
 clean:
 	rm -rf $(BUILD)

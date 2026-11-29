@@ -40,6 +40,12 @@ events; `u38demotime.py` times corpus demos until their golden appears; `u38comp
 `u38stubcost.py` measures single stub paths; `trace38.py` / `trace38f.py` single-step a spike and show where it went
 wrong. `make bench38` runs the timings; `make test-u38` and `tests/matrix.sh spike38` the flash spike tests.
 
+Phase B3 (TSB Ultra port, reports/B3-port.md): `u38gen.py flash` now builds the full Ultra (9 ROMH banks, helper
+and table copies, overlay patches); `u38b3table.py` prints the D4 table (`make bench-ultra`); `runbas.py <crt> <bas>`
+runs a program and prints the screen; `hang38.py` samples where a hung program is (PC, bank, port); `where38.py
+<builddir> <bank> <$addr>` maps a flash address to its source line; `ovrefs.py <prg>` lists an overlay's or
+extension's references into TSB Neo's code; `dis65.py <prg> <$from> <$to>` is a tiny disassembler.
+
 C64 ROMs are not in this repo. Set `VICE_DATA` to a folder with `C64/` and `DRIVES/`
 holding the ROM files from a VICE install (for example `share/vice` of VICE 3.10).
 

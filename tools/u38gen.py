@@ -755,6 +755,11 @@ class FlashGen(Gen):
         # GRAPHICS: TSB.HSG as on the TSB Neo disk chains to TSB Neo at $80eb and $9567: patched in RAM after loading
         bg = [i for i in self.ins if L["befgraphics"] <= i["addr"] < L["befgraphics"] + 12 and i["mn"] == "bcs"][0]
         lines[bg["line"] - 1] += "\n\tjsr u38_hsgpatch\t; u38: TSB.HSG's jumps into TSB Neo"
+        # D-2.0a: MERGE "x" without a device under the JiffyDOS KERNAL kept SA $6F (absolute LOAD over the program in
+        # TSB Neo); Ultra sets secondary address 0 before MERGE's LOAD, so it always appends
+        mg = [i for i in self.ins if L["befmerge"] <= i["addr"] < L["befmerge"] + 12 and i["mn"] == "jsr"
+              and i["opnd"] == "merge1"][0]
+        lines[mg["line"] - 1] += "\n\tlda #0\t\t; u38 (D-2.0a): secondary address 0, MERGE always appends\n\tsta $b9"
         # MEMPEEK and the REU DMA trigger switch the KERNAL (and the ROMs) off around one access: RAM helpers
         n0 = ln_of("fnmempeek")
         blk = [i for i in self.ins if L["fnmempeek"] < i["addr"] < L["fnmempeek"] + 20]

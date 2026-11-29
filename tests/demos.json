@@ -781,6 +781,15 @@
       "thank you"
      ]
     }
+   ],
+   "intended": [
+    {
+     "crt": "(?i)(u38|ultra).*",
+     "caps": [
+      "02_result"
+     ],
+     "why": "timing: RLOCMOB moves the sprites under interrupt control while BASIC polls the collision register; TSB Ultra runs a few percent slower, so the collision is seen at another step and both sprites stop at other positions (sprite registers only; the result screen is the same)"
+    }
    ]
   },
   {

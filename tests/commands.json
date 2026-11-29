@@ -581,7 +581,7 @@
     {
      "kernal": "jiffy",
      "crt": "TSBneo|TSBUltra",
-     "why": "TSB Neo MERGE without a device number loads absolute under the JiffyDOS KERNAL (D-2.0a: Ultra fixes it; drop TSBUltra here when the fix lands)"
+     "why": "TSB Neo MERGE without a device number loads absolute under the JiffyDOS KERNAL (D-2.0a: TSB Ultra, build/u38_spike.crt, fixes it; TSBUltra.crt is the v0.1 CRT with TSB Neo)"
     }
    ],
    "steps": [
