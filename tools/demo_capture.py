@@ -455,9 +455,12 @@ def text_problems(sc, res):
 
 def intended(sc, cp):
     """The reason text if checkpoint cp is an intended difference of this CRT (scenario field "intended":
-    [{"crt": regex on the CRT name, "caps": [checkpoint dirs], "why": "..."}]); those checkpoints are compared
-    with tests/golden/ultra/<golden path>/<cp> instead (captured on the Ultra CRT, checked by hand)."""
+    [{"crt": regex on the CRT name, "caps": [checkpoint dirs], "why": "..."}], optional keys video/kernal/dos as in
+    "known" to limit it to some machines); those checkpoints are compared with tests/golden/ultra/<golden path>/<cp>
+    instead (captured on the Ultra CRT, checked by hand)."""
+    m = dict(zip(("video", "kernal", "dos"), vicemon.machine()))
     for k in sc.get("intended", []):
+        if any(m[x] != k[x] for x in ("video", "kernal", "dos") if x in k): continue
         if re.fullmatch(k["crt"], CRT_NAME) and cp in k["caps"]: return k["why"]
     return None
 

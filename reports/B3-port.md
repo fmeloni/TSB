@@ -8,8 +8,8 @@ Phase B3 of the Ultra plan (decisions of 29 Nov). Branch `tsb-ultra`. Claims are
 | Item | Result |
 |---|---|
 | Build | `make build` → `build/u38_spike.crt` (EasyFlash, name "TSB ULTRA"): TSB Neo's code in 9 ROMH banks, $C000–$CFFF data at Neo's addresses, 38,911 BASIC bytes, $A000–$BFFF free [Certain] |
-| Command suite | **22/22** match TSB Neo's goldens; 1 intended difference (COLD shows Ultra's start-up screen) [Certain, VICE] |
-| Ultra demo set (27 programs, 29 scenarios) | **26/29 scenarios (24 programs)** match Neo's goldens. 3 programs use TSB Neo's own code/table at $8xxx and cannot run in Ultra: DIRSELECT, EXTINSTALLER, SOUND2 → Neo-only, for the B4.4 detector [Certain] |
+| Command suite | **22/22** match TSB Neo's goldens; intended differences: COLD shows Ultra's start-up screen; MERGE fix D-2.0a (JiffyDOS) [Certain, VICE] |
+| Ultra demo set (27 programs, 29 scenarios) | **26/29 scenarios (24 programs)** match Neo's goldens (one with an intended timing difference in the sprite registers, check_detect_sprites). 3 programs use TSB Neo's own code/table at $8xxx and cannot run in Ultra: DIRSELECT, EXTINSTALLER, SOUND2 → Neo-only, for the B4.4 detector [Certain] |
 | D4 speed (vs TSB Neo, 7 benchmarks) | PAL median **+4.5%**, worst **+11.4%** (tsb_flow); NTSC +4.4% / +11.3%. Target ≤ 10% / ≤ 15%: **met** [Certain, VICE cycle counts] |
 | Point 6 ($A000–$BFFF free) | machine code loaded with LOAD"x",8,1 to $A000 runs with SYS while TSB's IRQ work and NMIs run; POKE/MEMPEEK in $A000–$BFFF; PAL and NTSC [Certain, VICE] |
 | TSB Neo | unchanged: `TSBneo/` untouched since B2, `build/tsbneo_ref.bin` = the released image; GO NEO starts it byte-identical (tests/u38_spike.py) [Certain] |
@@ -89,6 +89,11 @@ tests/golden/ultra/):
 | Scenario | Checkpoints | Why |
 |---|---|---|
 | tsb_session | 07_cold, 08_final | COLD restarts TSB Ultra with its own start-up screen (decision 9) |
+| check_detect_sprites (demo) | 02_result (sprite registers only) | timing: RLOCMOB moves the sprites under interrupt control while BASIC polls the collision register; Ultra is a few percent slower, so the collision is seen at another step and the sprites stop elsewhere (X $98/Y $67 instead of $9C/$6C). Screen, colours and the rest of the VIC are as in Neo. Deterministic in VICE (3 runs), PAL and NTSC [Certain]. Only on the stock KERNAL + stock 1541 ROM machines: on the four JiffyDOS combinations Ultra's sprites stop exactly where Neo's golden has them ($9C/$6C, deterministic, 2 runs), so the entry carries `"kernal": "stock", "dos": "stock"` (new optional machine keys on `intended`, as on `known`) [Certain] |
+
+Fixed in Ultra, Neo unchanged (decided): **D-2.0a** MERGE sets secondary address 0 before its LOAD, so `MERGE "x"`
+without a device appends under the JiffyDOS KERNAL too (merge_nodev and tsb_session pass on the jiffy machines;
+the scenario's KNOWN entry stays for the TSB Neo CRTs only).
 
 ## Demos
 
@@ -168,7 +173,29 @@ Ultra memory (decision 8) is not blocked: $A000–$BFFF untouched by TSB, 64 byt
 `tests/matrix.sh gate build/u38_spike.crt`: for an Ultra CRT the demo suite runs the Ultra set only; spike38 runs
 tests/u38_spike.py and tests/u38_ultra_ram.py.
 
-(Results: see the section added at the end of B3, "Gate run".)
+**Gate result: PASS on all 8 machines** (third run, after the D-2.0a MERGE fix and the machine keys on
+check_detect_sprites' `intended` entry) [Certain, VICE]:
+
+| machine | Ultra demo set | commands | core21 | u38_spike + u38_ultra_ram |
+|---|---|---|---|---|
+| pal-stock-stock, ntsc-stock-stock | 26/29, 3 known | 22/22 | PASS | PASS |
+| pal-stock-jiffy, ntsc-stock-jiffy | 26/29, 3 known | 22/22 | PASS | PASS |
+| pal-jiffy-stock, ntsc-jiffy-stock, pal-jiffy-jiffy | 25/29, 4 known | 22/22 | PASS | PASS |
+| ntsc-jiffy-jiffy | 26/29, 3 known | 22/22 | PASS | PASS |
+
+The 3 known on every machine are the Neo-only programs DIRSELECT, EXTINSTALLER, SOUND2 (above). The 4th, on three
+JiffyDOS-KERNAL machines, is show_drives: its existing `known` entry from reports/2.0-machine-matrix.md (timing-fragile
+ST test, the same on TSB Neo) [Certain].
+
+The earlier runs, and what changed:
+1. First gate: check_detect_sprites failed on the stock machines (timing, now `intended`); merge_nodev timed out on the
+   4 JiffyDOS-KERNAL machines (Neo's MERGE bug, now fixed in Ultra per D-2.0a).
+2. Second gate: commands 22/22 everywhere; check_detect_sprites failed on the 6 JiffyDOS machines, where Ultra
+   matches Neo's original golden, not the Ultra one. The `intended` entry is now limited to kernal=stock, dos=stock.
+
+Neo unchanged: `tests/matrix.sh change build/TSBneo.crt` PASS (44/44 demos and 22/22 commands on pal/ntsc-stock-stock;
+subsets on the other 6 with their existing known entries) [Certain]. The D4 benchmarks were rerun after the MERGE fix:
+the same figures to the cycle percentage as the table above (PAL +4.5% / +11.4%, NTSC +4.4% / +11.3%).
 
 ## Open items and risks
 
