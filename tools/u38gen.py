@@ -31,6 +31,13 @@ BANK = {"8000": 1, "A000": 2, "C000": 4}
 HOT = ["vglae", "kerromaus", "inca6a7", "mkline", "endsmb", "l20pl40", "l23pl40", "incbasbz", "bef0", "sfrmevl",
        "sgetbytc", "sgetadr", "cgoto1", "sgoto1", "basromaus", "cgoto0", "a8a9bogm"]
 COPY_MAX = int(os.environ.get("U38_COPY_MAX", "32"))
+# routines that unwind the caller's stack frame (pla/pla) or return to the caller's caller: they must run in the
+# caller's bank, so they are copied into every bank that calls or jumps to them (B3: the "both ways" jump targets)
+FORCE_COPY = ["useready", "onkey1", "onkey2", "scd5"]
+# jump targets whose only rts is TSB's dispatch (pha/pha/rts): far jumps are correct (checked by hand, B3)
+EXIT_ONLY = ["sintprt0", "mve3"]   # mve3: its rts (after falling into mvea) is not reached from INSERT [Likely]
+# TSB Neo's variables in its code area, moved to RAM at $C7xx in the flash build (not tables to copy)
+RAMVARS = {"vecrenum", "vecplace", "pdot", "pstack", "getpktf"}
 # port helpers: KERNAL/char ROM on/off become RAM helpers or disappear in layout H; never a far call
 PORTH = ["kerromein", "kerromaus", "charen0", "charen1"]
 # jsr basromein/basromaus -> "lda #$36 : nop": 3 bytes, 4 cycles. TSB code always runs with $36 in layout H, and
@@ -199,7 +206,8 @@ class Gen:
                         self.set_insn(i, NOP3); self.notes["jsr basromein/aus removed"] += 1
                     else:
                         self.set_insn(i, "lda #$36\n\trts"); self.notes["jmp basromein/aus -> rts"] += 1
-                elif i["kind"] == "label" and self.region(t) not in (reg, "other") and t not in self.hot \
+                elif i["kind"] == "label" and self.region(t) not in (reg, "other") \
+                        and (t not in self.hot or (self.flash and self.bank.get(reg) is None)) \
                         and self.bank.get(self.region(t)) is not None:
                     tb = self.bank[self.region(t)]
                     nm = self.name_of(t)
@@ -212,7 +220,7 @@ class Gen:
                         n = "ft_%s" % nm; self.ft[n] = (t, tb); self.notes["cross jmp to a returning routine -> FT"] += 1
                     else:
                         n = "fj_%s" % nm; self.fj[n] = (t, tb); self.notes["cross jmp -> FJ"] += 1
-                        if self.flash and "rts" in self.returns(t): self.mixed.add(nm)
+                        if self.flash and "rts" in self.returns(t) and nm not in EXIT_ONLY: self.mixed.add(nm)
                     self.sub_operand(i["line"], i["mn"], "%s %s" % (i["mn"], n))
                 elif i["kind"] == "label" and self.region(t) not in (reg, "other"):
                     self.notes["cross call to a hot helper (stays in bank)"] += 1
@@ -291,7 +299,7 @@ class Gen:
                 continue
             if m.group(2) not in L: continue      # (the cartridge=1 branch of an !if)
             t = L[m.group(2)]
-            if self.region(t) != disp_reg and t not in self.hot and self.bank.get(self.region(t)) is not None:
+            if self.region(t) != disp_reg and (self.flash or t not in self.hot) and self.bank.get(self.region(t)) is not None:
                 n = "fj_" + m.group(2); self.fj[n] = (t, self.bank[self.region(t)])
                 self.edits[lno] = m.group(1) + n + "-1" + m.group(3); self.notes["dispatch table -> FJ"] += 1
         # code that restores dispatch entries (RENUM/PLACE after MEM) must store the same values
@@ -635,7 +643,7 @@ class FlashGen(Gen):
         # COPY_MAX bytes with what it reaches in its own part; never code with self-modified or RAM-only parts
         by = {i["addr"]: i for i in self.ins}
         self.hot, self.hotroots = set(), {}
-        roots = set(self.labels[h] for h in HOT)
+        roots = set(self.labels[h] for h in HOT + FORCE_COPY)
         for i in self.ins:
             if i["mn"] in ("jsr", "jmp") and i["mode"] == "abs" and i["kind"] == "label" \
                     and part_of(i["addr"]) != part_of(i["val"]) and part_of(i["val"]) in self.bank:
@@ -644,10 +652,14 @@ class FlashGen(Gen):
             if part_of(t) not in self.bank: continue
             c = closure(self.ins, region=part_of, start_addrs=[t])
             size = sum(by[a]["len"] for a in c if a in by)
-            if (t in [self.labels[h] for h in HOT] and size <= 160 and not os.environ.get("U38_NOHOT")) or size <= COPY_MAX:
+            if t in [self.labels[h] for h in FORCE_COPY]:
+                assert size <= 200, ("forced copy too large", self.name_of(t), size)
+                self.hotroots[t] = c; self.hot |= c
+            elif (t in [self.labels[h] for h in HOT] and size <= 160 and not os.environ.get("U38_NOHOT")) or size <= COPY_MAX:
                 self.hotroots[t] = c; self.hot |= c
         self.lnum = {i["addr"]: i["line"] for i in self.ins}
         self.byaddr = {i["addr"]: i for i in self.ins}
+        self.extra_labels = set()
         self.mixed_ok = {}
 
     # ---------------------------------------------------------------------------------------------------------------
@@ -673,7 +685,15 @@ class FlashGen(Gen):
         # --- self-modifying code and code-area variables (flash cannot be written) -----------------------------
         # USE: the branch at toul3 gets one of three offsets ($2C assembled, $25 and $F7 written): a RAM byte
         a_t = L["toul3"]
-        self.toul3 = {off: self.name_of(a_t + 2 + (off - 256 if off >= 128 else off)) for off in (0x2C, 0x25, 0xF7)}
+        self.toul3 = {}
+        neo0 = open(self.rep[:-4] + ".bin", "rb").read()
+        for off in (0x2C, 0x25, 0xF7):
+            t = a_t + 2 + (off - 256 if off >= 128 else off)
+            if t in self.byaddr: self.toul3[off] = "jmp " + self.need_label(t)
+            else:   # TSB Neo lands inside an instruction: the bytes from there up to the next instruction, then on
+                nxt = min(a for a in self.byaddr if a > t)
+                self.toul3[off] = "!byte %s\t; (TSB Neo branches into an operand here)\n\tjmp %s" % (
+                    ",".join("$%02x" % b for b in neo0[t - 0x8000:nxt - 0x8000]), self.need_label(nxt))
         setline("toul3", r"beq use5", "bne +\n\tjmp u38_toul3go\n+")
         for i in self.ins:
             if i["mn"] == "sta" and i["opnd"] == "toul3+1": lines[i["line"] - 1] = lines[i["line"] - 1].replace(
@@ -692,6 +712,20 @@ class FlashGen(Gen):
             setline(v, r"^%s(\s+!wo\s+)\S+" % v, r"%s_neo\1rv_%s__A-1" % (v, t[3:]))
         # NRM: TSB.MEM is TSB Neo's own $CC00 code (RENUMBER, PLACE), which is in flash: nothing to load
         setline("patchan", r"jsr \w*loadext", "clc\t; u38: TSB.MEM is in flash (no load)")
+        # MEMPEEK and the REU DMA trigger switch the KERNAL (and the ROMs) off around one access: RAM helpers
+        n0 = ln_of("fnmempeek")
+        blk = [i for i in self.ins if L["fnmempeek"] < i["addr"] < L["fnmempeek"] + 20]
+        sei = [i for i in blk if i["mn"] == "sei"][0]; cli = [i for i in blk if i["mn"] == "cli"][0]
+        for i in blk:
+            if sei["addr"] <= i["addr"] <= cli["addr"]: lines[i["line"] - 1] = ""
+        lines[sei["line"] - 1] = "\tjsr u38_mempeek\t; u38: PEEK with the ROMs off, in RAM ($C7xx)"
+        ex = [i for i in self.ins if L["execdma"] < i["addr"] < L["execdma"] + 24]
+        s1 = [i for i in ex if i["mn"] == "sei"][0]; c1 = [i for i in ex if i["mn"] == "cli"][0]
+        pl = [i for i in ex if i["mn"] == "pla"][0]
+        for i in ex:
+            if s1["addr"] <= i["addr"] <= c1["addr"]: lines[i["line"] - 1] = ""
+        lines[s1["line"] - 1] = re.match(r"^([+-]*)", lines[s1["line"] - 1] or "").group(1) + \
+            "++\tjsr u38_dma\t; u38: REU DMA through $FF00 with the KERNAL off, in RAM\n\tpla"
         # --- O1 / O2: the hot BASIC vectors go to RAM fast paths; flash entry points after their CHRGET -----------
         setline("tsbvecs", r"u_igone,u_ieval", "f_igone,f_ieval")
         sg = [i for i in self.ins if L["sgetari"] < i["addr"] < L["sgetari"] + 12 and i["mn"] == "bcs"][0]
@@ -739,6 +773,7 @@ class FlashGen(Gen):
         refs["A"] |= {"rv_renum", "rv_place", "fj_befrenum", "fj_befplace"}
         # --- calls into helpers copied into the caller's bank ---------------------------------------------------
         neo = open(self.rep[:-4] + ".bin", "rb").read()
+        self.cur_lines = lines
         self.datacopies = collections.defaultdict(dict)
         copies = collections.defaultdict(set)            # part -> set of hot roots copied there
         for i in self.ins:
@@ -771,9 +806,7 @@ class FlashGen(Gen):
         laddrs = sorted(set(a for n_, a in L.items() if 0x8000 <= a < 0xD000))
 
         def tabcopy(part, name):
-            a0 = L[name]; nxt = [x for x in laddrs if x > a0]
-            end_ = min(max(nxt[0] if nxt else 0, a0 + 64), a0 + 256)
-            self.datacopies[part].setdefault(name, neo[a0 - 2 - 0x8000:end_ - 0x8000])
+            self.datacopies[part].setdefault(name, self.table_text(name, part))
         codelabels = set(i["addr"] for i in self.ins)
         RD = re.compile(r"\b((?:lda|ora|and|eor|cmp|adc|sbc|ldx|ldy|bit)\s+)([A-Za-z_]\w*)(?=[,+\-\s;]|$)")
 
@@ -781,6 +814,7 @@ class FlashGen(Gen):
             def ren2(m):
                 name = m.group(2)
                 if name not in L or not (0x8000 <= L[name] < 0xD000) or L[name] in codelabels: return m.group(0)
+                if name in RAMVARS: return m.group(0)
                 if part_of(L[name]) in (part, "R", "other") or part_of(L[name]) not in self.bank: return m.group(0)
                 tabcopy(part, name); self.notes["data table read across banks -> copy"] += 1
                 return m.group(1) + name + "__" + part
@@ -864,6 +898,14 @@ class FlashGen(Gen):
                 t_ = tables("\n".join(out_l), part)
                 txt.append("; copy of %s lines %d-%d (part %s)\n%s" % ("tsbneo.a", lo, hi, q, t_))
             self.copytext[part] = "\n".join(txt)
+        # --- labels for targets that have none in TSB Neo's source ------------------------------------------------
+        for x in list(self.fc) + list(self.fj) + list(self.ft):
+            if re.match(r"^L[0-9a-f]{4}$", x[3:]): self.extra_labels.add(x[3:])
+        for n_ in sorted(self.extra_labels):
+            a = int(n_[1:], 16)
+            assert a in self.byaddr, n_
+            ln = self.byaddr[a]["line"] - 1
+            lines[ln] = n_ + "\t; u38: label for a jump target\n" + lines[ln]
         # --- part blocks: !pseudopc per part (flash at $A000, S at U38_C7_AT) -------------------------------------
         code_parts = sorted([p_ for p_ in PARTS if p_[0] != "R"], key=lambda p_: p_[1])
 
@@ -943,6 +985,44 @@ class FlashGen(Gen):
         open(os.path.join(out, "c7.a"), "w").write(C7_IMAGE)
         return refs
 
+    def table_text(self, name, part):
+        """A copy of TSB Neo's data table at label name, from the source (so address tables hold flash addresses):
+        the lines from the label on, at least 64 bytes or to the next label, data lines only. Labels defined in
+        the copy get the suffix __t<part>; the table itself is name__<part>."""
+        a0 = self.labels[name]
+        nxt = min([a for a in self.labels.values() if a > a0] or [a0 + 64])
+        need = max(nxt - a0, 64)
+        rows = [r for r in self.rows if r[1] >= a0]
+        start = min(r[0] for r in rows if r[1] == a0)
+        # the label may stand on its own line before its first data line
+        for k in range(start, max(1, start - 3) - 1, -1):
+            if re.match(r"^%s\b" % re.escape(name), self.lines[k - 1]): start = k; break
+        out, covered, lno = [], 0, start
+        byline = {}
+        for r in self.rows: byline.setdefault(r[0], []).append(r)
+        codel = set(i["line"] for i in self.ins)
+        while covered < need and lno <= len(self.lines):
+            if lno in codel: break
+            src = self.cur_lines[lno - 1]
+            code, sep, com = src.partition(";")
+            m = re.match(r"^([A-Za-z_][\w.]*)", code)
+            if m and m.group(1) not in neoinventory.OPS_MN:
+                nm = m.group(1)
+                code = (name + "__" + part if nm == name else nm + "__t" + part + "_" + name) + code[m.end():]
+            if re.match(r"^\s*(!if|\}|\*\s*=|!pseudopc|!src)", code): break
+            out.append(code.rstrip())
+            for r in byline.get(lno, []): covered += len(r[2]) if not src.split(";")[0].strip().startswith("!fill") else 0
+            if re.match(r"^\s*!fill", code): break
+            lno += 1
+        assert out and (name + "__" + part) in "\n".join(out), (name, part, out[:3])
+        return "; copy of TSB Neo's table %s (data, flash addresses)\n" % name + "\n".join(out)
+
+    def need_label(self, a):
+        """A label for TSB Neo's instruction at a (an existing one, or a new Lxxxx inserted into the source)."""
+        n = self.name_of(a)
+        if n.startswith("L") and re.match(r"^L[0-9a-f]{4}$", n): self.extra_labels.add(n)
+        return n
+
     def extras(self, k, b, names):
         bk = str(b) if b else "-1"
         out = []
@@ -977,32 +1057,23 @@ class FlashGen(Gen):
             elif n == "u38_toul3go":
                 t = self.toul3
                 out.append("u38_toul3go%s\n\tphp\n\tpha\n\tlda u38_toul3\n\tcmp #$f7\n\tbeq ++\n\tcmp #$25\n\tbeq +\n\tpla\n\tplp\n"
-                           "\tjmp %s\n+\tpla\n\tplp\n\tjmp %s\n++\tpla\n\tplp\n\tjmp %s" % (S, t[0x2C], t[0x25], t[0xF7]))
-                for x in t.values(): self.extra_labels.add(x)
+                           "\t%s\n+\tpla\n\tplp\n\t%s\n++\tpla\n\tplp\n\t%s" % (S, t[0x2C], t[0x25], t[0xF7]))
             elif n in SPECIAL:
-                txt = SPECIAL[n].replace("{S}", S).replace("{B}", bk)
+                txt = SPECIAL[n].replace("{S}", S).replace("{B}", bk).replace(
+                    "{TB}", str(self.bank[part_of(self.labels["tsbf0"])]))
                 for tab in re.findall(r"\{(\w+)\}", txt):     # data tables used by a helper: copy if in another part
                     a0 = self.labels[tab]
                     if part_of(a0) == k: txt = txt.replace("{%s}" % tab, tab)
                     else:
-                        neo = open(self.rep[:-4] + ".bin", "rb").read()
-                        self.datacopies[k].setdefault(tab, neo[a0 - 2 - 0x8000:a0 + 64 - 0x8000])
+                        self.datacopies[k].setdefault(tab, self.table_text(tab, k))
                         txt = txt.replace("{%s}" % tab, tab + "__" + k)
                 out.append(txt)
             elif n in ("kerromein", "charen0", "charen1"): out.append(PORTCOPY[n].replace("{S}", S))
             else: raise SystemExit("no thunk for %s in part %s" % (n, k))
-        for name, data in sorted(getattr(self, "datacopies", {}).get(k, {}).items()):
-            out.append("%s__%s_blk\t!byte %s\n%s__%s = %s__%s_blk + 2" % (name, k, ",".join("$%02x" % b for b in data),
-                                                                       name, k, name, k))
+        for name, text in sorted(getattr(self, "datacopies", {}).get(k, {}).items()):
+            out.append(text)
         if k == "A":
             out.append(SPECIAL_A)
-        if k == "R":
-            # targets without a label in the source: their flash address (part start $A000 + offset)
-            for n in sorted(set(x[3:] for x in list(self.fc) + list(self.fj) + list(self.ft)) | self.extra_labels):
-                if re.match(r"^L[0-9a-f]{4}$", n):
-                    a = int(n[1:], 16); pk = part_of(a); ps = [p_ for p_ in PARTS if p_[0] == pk][0][1]
-                    base = 0xA000 if pk in self.bank else U38_C7_AT
-                    out.append("%s = $%04x" % (n, base + a - ps))
         return "\n".join(out)
 
     extra_labels = set()
@@ -1099,6 +1170,50 @@ f_ig_ch	cmp #$64		; TSB token
 f_ig_tsb jmp u_igone2
 f_ig_all jmp u_igone
 f_ig_ns	jmp $a7ae
+; MEMPEEK: one byte from the RAM under every ROM (port $30), and the REU DMA trigger through $FF00
+u38_mempeek
+	sei
+	lda CPU_PORT
+	pha
+	lda #$30
+	sta CPU_PORT
+	lda ($14),y
+	tay
+	pla
+	sta CPU_PORT
+	cli
+	rts
+u38_dma	tax			; A: $30 (no colour RAM) or $35 (colour RAM) during the DMA
+	sei
+	lda CPU_PORT
+	pha
+	stx CPU_PORT
+	lda $ff00
+	sta $ff00
+	pla
+	sta CPU_PORT
+	cli
+	rts
+; far read: ($22),y from flash bank A (TSB's texts read from code in another bank); N/Z from the byte, X/Y kept
+u38_farrd
+	php
+	sei
+	pha
+	lda core_bank
+	sta u38_frsave
+	pla
+	sta core_bank
+	sta EF_BANK
+	lda ($22),y
+	pha
+	lda u38_frsave
+	sta core_bank
+	sta EF_BANK
+	pla
+	plp
+	ora #0
+	rts
+u38_frsave !byte 0
 ; code-area variables of TSB Neo, in RAM (flash cannot be written)
 vecrenum	!word fj_befrenum__A - 1
 vecplace	!word fj_befplace__A - 1
@@ -1125,8 +1240,10 @@ SPECIAL = {
     "rv_renum": "rv_renum{S}\t\t; RENUMBER's dispatch entry, in RAM (MEM sets bad mode, NRM restores)\n\tlda vecrenum+1\n"
                 "\tpha\n\tlda vecrenum\n\tpha\n\trts",
     "rv_place": "rv_place{S}\t\t; PLACE's dispatch entry, in RAM\n\tlda vecplace+1\n\tpha\n\tlda vecplace\n\tpha\n\trts",
-    "tsberrs_u38": "tsberrs_u38{S}\n\tldy #0\n\tsty $13\n-\tlda $23\n\tcmp #$a0\n\tbcc +\n\tcmp #$c0\n\tbcs +\n"
-                   "\tjsr rd22{S}\n\tjmp ++\n+\tlda ($22),y\n++\tphp\n\tand #$7f\n\tjsr bsout\n\tiny\n\tplp\n\tbpl -\n\trts\n"
+    "tsberrs_u38": "tsberrs_u38{S}\n\tldy #0\n\tsty $13\nte_lp{S}\tlda $23\n\tcmp #$a0\n\tbcc te_ram{S}\n\tcmp #$c0\n\tbcs te_ram{S}\n"
+                   "\tcmp #$a4\n\tbcs te_tsb{S}\n\tjsr rd22{S}\t; BASIC ROM text ($A19E-$A327)\n\tjmp te_out{S}\n"
+                   "te_tsb{S}\tlda #{TB}\t\t; TSB's own text in flash (the message table's bank)\n\tjsr u38_farrd\n\tjmp te_out{S}\n"
+                   "te_ram{S}\tlda ($22),y\nte_out{S}\tphp\n\tand #$7f\n\tjsr bsout\n\tiny\n\tplp\n\tbpl te_lp{S}\n\trts\n"
                    "rd22{S}\t+RC rd_22, {B}",
     "ev_csg": "ev_csg{S}\t+EV_JMP csgetari1",
     "ev_getdbl": "ev_getdbl{S}\t+EV_PUSH getdouble",
@@ -1286,7 +1403,8 @@ def main(a):
     if a and a[0] == "flash":
         g = FlashGen(); refs = g.build(a[1])
         for k, v in g.notes.most_common(): print(f"{v:5}  {k}")
-        print("far jumps to routines that sometimes return (checked by hand):", sorted(g.mixed))
+        if g.mixed: raise SystemExit("far jumps to routines that sometimes return: %s (copy them: FORCE_COPY, or "
+                                     "check them: EXIT_ONLY)" % sorted(g.mixed))
         return 0
     g = Gen(); g.classify()
     if a and a[0] == "report":
