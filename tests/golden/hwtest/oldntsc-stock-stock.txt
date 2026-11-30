@@ -1,4 +1,4 @@
-tsb ultra hardware test 1.0
+tsb ultra hardware test 1.1
 video ntsc, 262 lines, 6567r56a
 kernal stock
 pass basic bytes free 38911

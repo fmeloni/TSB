@@ -51,7 +51,10 @@ Neo-only check (the same byte walk as the 6502 code in additions/ultra38/b4.a; `
 for both); `u38crt.py --subtype 1` writes the REU-aware CRT; `demo_capture.py` answers Ultra's Neo-only warning with Y
 and follows the run into TSB Neo. Tests: tests/u38_b4.py (detector cases on the 6502, protection, switch, LOAD
 warning), tests/u38_hsg_split.py (split-screen picture, PAL/NTSC), tests/u38_hwtest.py with tests/hw/build.py (the
-real-hardware test disk tests/hw/ultra-hwtest.d64).
+real-hardware test disk tests/hw/ultra-hwtest.d64). Since 30 Nov the Neo-only check is pending: it is built, run by
+the harness and tested only with `U38_NEOCHECK=1` in the environment (`U38_NEOCHECK=1 make -B build`); without it
+`demo_capture.py` reports the Neo-set programs on Ultra CRTs as SKIP "needs TSB Neo". `u38free.py DIR` prints the free
+bytes per flash bank and in the always-visible RAM helpers of a flash build.
 
 C64 ROMs are not in this repo. Set `VICE_DATA` to a folder with `C64/` and `DRIVES/`
 holding the ROM files from a VICE install (for example `share/vice` of VICE 3.10).

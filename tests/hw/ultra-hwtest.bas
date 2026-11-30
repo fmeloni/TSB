@@ -5,7 +5,7 @@
 10 dim r$(2),w(2):w(0)=1:w(1)=3:w(2)=4:for r=0 to 2:a=1024+40*w(r):r$(r)=""
 20 for i=0 to 39:c=peek(a+i):if c<32 then c=c+64
 30 r$(r)=r$(r)+chr$(c):next:next
-40 print chr$(147);"tsb ultra hardware test 1.0":p=0:f=0
+40 print chr$(147);"tsb ultra hardware test 1.1":p=0:f=0
 50 v$="ntsc":if peek(678) then v$="pal"
 60 for i=0 to 25:read d:poke 828+i,d:next:sys 828:m=256+peek(251)+1
 70 c$="6569":if m=263 then c$="6567r8"
@@ -34,8 +34,9 @@
 513 c=c-(e=46):e=0:d!poke 41000,1
 514 c=c-(e=46):e=0:poke 40965,9
 515 c=c-(e=0):mem reserve 0:e=0:poke 40960,1
-516 c=c-(e=46):e=0:mem reserve 9000
-517 c=c-(e=14):t=(c=7):x$=str$(c):gosub 9000
+516 c=c-(e=46):e=0:d!poke 40959,1
+517 c=c-(e=46):e=0:mem reserve 9000
+518 c=c-(e=14):t=(c=8):x$=str$(c):gosub 9000
 600 n$="peek reads the basic rom":t=(peek(40960)=148):x$=str$(peek(40960)):gosub 9000
 610 n$="ram under the kernal":poke 57344,85:t=(mempeek(57344)=85):x$="":gosub 9000
 700 n$="tsb functions":t=(exor(255,15)=240 and mod(17,5)=2 and div(17,5)=3 and frac(3.75)=.75)

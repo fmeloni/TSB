@@ -630,6 +630,9 @@ def part_keys():
 
 
 COMMON_AT = 0xB800
+# Fafa, 30 Nov: the Neo-only check (RUN/LOAD rules, warning, too-large rule, switch keeping the program) is "pending,
+# future release": built only with U38_NEOCHECK=1 in the environment (OFF by default; b4.a's !ifdef U38_NEOCHECK)
+NEOCHECK = os.environ.get("U38_NEOCHECK", "0") not in ("", "0")
 U38_B4_BANK = 8          # phase B4's code (additions/ultra38/b4.a) goes into this bank (bank 1 is nearly full)
 # RAM helpers in Neo's unused gap $C3E8-$C3FF (24 bytes): BASIC-ROM reads and newopen (called in BASIC state)
 GAP_HELPERS = """rd_a326	lda $a326,x
@@ -795,22 +798,24 @@ class FlashGen(Gen):
         lines[n_] += ("\n\tcmp #$20\t\t; u38 (B4): MEM RESERVE n\n\tbeq u38_mresj\n\tcmp #$52\n\tbne u38_mresn\n"
                       "u38_mresj\tjmp u38_fjmres__%s\nu38_mresn\tlda (progz),y" % pm)
         self.b4extra[pm].append("u38_fjmres__%s\t+FJ u38_memres, U38_B4_BANK" % pm)
-        # LOAD: the start address read first (secondary address 1), the KERNAL's LOAD as a call, then the checks
+        # LOAD: the KERNAL's LOAD as a call, then LOAD's automatic reservation (from the end address); with
+        # U38_NEOCHECK also the start address of a ,1 file read first and the LOAD-time Neo-only rules
         n_ = ln_of("sysload")
         assert re.match(r"^\s*sty \$ba", lines[n_])
-        lines[n_] += "\n\tlda #0\t\t; u38 (B4): TSB's LOAD name,dev,sa,addr?\n\tsta u38_ldaddr"
+        if NEOCHECK: lines[n_] += "\n\tlda #0\t\t; u38 (B4): TSB's LOAD name,dev,sa,addr?\n\tsta u38_ldaddr"
         while not re.match(r"^\s*jsr bloadadr", lines[n_]): n_ += 1
-        lines[n_] += "\n\tinc u38_ldaddr"
+        if NEOCHECK: lines[n_] += "\n\tinc u38_ldaddr"
         while not re.search(r"\bjmp \$f4a5\b|\bjmp rx_f4a5\b", lines[n_]): n_ += 1
-        lines[n_] = ("\tjsr u38_fcldpre__%s\t; u38 (B4): start address of a ,1 file\n\tjsr u38_rcload__%s\t; the KERNAL's LOAD\n"
-                     "\tjmp u38_fjldpost__%s\t; reservation, Neo-only rules, back to the caller" % (ps, ps, ps))
-        self.b4extra[ps] += ["u38_fcldpre__%s\t+FC u38_ldpre, U38_B4_BANK, %d" % (ps, self.bank[ps]),
+        lines[n_] = (("\tjsr u38_fcldpre__%s\t; u38 (B4): start address of a ,1 file\n" % ps if NEOCHECK else "") +
+                     "\tjsr u38_rcload__%s\t; u38 (B4): the KERNAL's LOAD\n"
+                     "\tjmp u38_fjldpost__%s\t; reservation (Neo-only rules), back to the caller" % (ps, ps))
+        self.b4extra[ps] += (["u38_fcldpre__%s\t+FC u38_ldpre, U38_B4_BANK, %d" % (ps, self.bank[ps])] if NEOCHECK else []) + [
                              "u38_rcload__%s\t+RC $f4a5, %d" % (ps, self.bank[ps]),
                              "u38_fjldpost__%s\t+FJ u38_ldpost, U38_B4_BANK" % ps]
         # D!POKE: the Ultra memory check on its address
         n_ = ln_of("befdpoke")
         while not re.match(r"^\s*sta helpvec\+1", lines[n_]): n_ += 1
-        lines[n_] += "\n\tjsr u38_dpchk\t; u38 (B4): ?ILLEGAL ULTRA ACCESS beyond the reservation"
+        lines[n_] += "\n\tjsr u38_dpchk\t; u38 (B4): ?ILLEGAL ULTRA ACCESS beyond the reservation (addr and addr+1)"
         # TSB error 46: ?ILLEGAL ULTRA ACCESS ERROR (decided wording; ON ERROR / ERRN as the others)
         n_ = ln_of("tsbfd")
         lines[n_ - 1] += '\ntsbfe\t!tx "illegal ultra accesS"\t; 46 / $2e (TSB Ultra, B4)'
@@ -1149,7 +1154,8 @@ class FlashGen(Gen):
         open(os.path.join(out, "entrybanks.a"), "w").write(
             "".join("\tU38_%s_BANK = %d\n" % (k, self.bank[part_of(L[v])]) for k, v in eb.items()) +
             "\tU38_B4_BANK = %d\t; phase B4 code (b4.a)\n\tBK_ENDSMB = %d\n\tBK_MEMNRML = %d\n" % (
-                U38_B4_BANK, self.bank[part_of(L["endsmb"])], self.bank[part_of(L["memnrml"])]))
+                U38_B4_BANK, self.bank[part_of(L["endsmb"])], self.bank[part_of(L["memnrml"])]) +
+            ("\tU38_NEOCHECK = 1\t; the Neo-only check (pending, future release)\n" if NEOCHECK else ""))
         open(os.path.join(out, "common.a"), "w").write(
             "\t* = $0400\n!pseudopc $%04x {\ncommon_start\n\t+U38_COMMON\n%s\ncommon_end\n}\n" % (COMMON_AT, "\n".join(common_r)))
         open(os.path.join(out, "c7.a"), "w").write(C7_IMAGE)
@@ -1401,16 +1407,22 @@ uc_no	sec
 	rts
 u38_uaerr ldx #46
 	jmp ($0300)
-u38_dpchk lda helpvec		; D!POKE's address
+u38_dpchk lda helpvec		; D!POKE's address: both bytes (addr, addr+1; Fafa 30 Nov)
 	sta $14
 	lda helpvec+1
 	sta $15
-	jmp u38_uchk
-; LOAD (b4.a): TSB's LOAD with an address?, VERIFY?, start address, the LOAD's file parameters
+	jsr u38_uchk
+	inc $14
+	bne +
+	inc $15
++	jmp u38_uchk
+!ifdef U38_NEOCHECK {
+; LOAD (b4.a, Neo-only check): TSB's LOAD with an address?, VERIFY?, start address, the LOAD's file parameters
 u38_ldaddr !byte 0
 u38_ldver !byte 0
 u38_ldst !word 0
 u38_ldsv !fill 6, 0
+}
 ; MEMPEEK: one byte from the RAM under every ROM (port $30), and the REU DMA trigger through $FF00
 u38_mempeek
 	jsr u38_uchk		; B4: Ultra memory beyond the reservation: ?ILLEGAL ULTRA ACCESS ERROR

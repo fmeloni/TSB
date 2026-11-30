@@ -23,8 +23,9 @@ MODE=${1:-change}; CRT=${2:-build/TSBneo.crt}; J=${JOBS:-6}
 # disk-heavy subset: LOAD/SAVE/VERIFY, DIR, DISK, file I/O, SHOW DRIVES, programs that load data or extensions
 DISK_CMDS="v2_io tsb_disk tsb_session tsb_overlays tsb_misc"
 DISK_DEMOS="show_drives dirselect_dmo img_viewer_koala writeimages2reu neoblister extinstaller mayhem_dmo"
-# TSB Ultra CRTs (build/u38*.crt) run the whole demo suite too (B4.5): the Ultra set directly, the Neo set after the
-# Neo-only warning (the harness answers Y and follows the run into TSB Neo; tests/detector/expected_ultra.json)
+# TSB Ultra CRTs (build/u38*.crt) run the demo suite's Ultra set (tests/detector/expected_ultra.json); the Neo set is
+# SKIP "needs TSB Neo" (tested on build/TSBneo.crt). With U38_NEOCHECK=1 (a build with the pending Neo-only check) the
+# Neo set runs too, after the warning (the harness answers Y and follows the run into TSB Neo).
 OLDNTSC="oldntsc-stock-stock oldntsc-jiffy-stock oldntsc-stock-jiffy oldntsc-jiffy-jiffy"
 ALL=${MACHINES:-"pal-stock-stock ntsc-stock-stock pal-jiffy-stock ntsc-jiffy-stock pal-stock-jiffy ntsc-stock-jiffy pal-jiffy-jiffy ntsc-jiffy-jiffy"}
 LOGDIR=build/matrix/$(basename "$CRT" .crt); mkdir -p "$LOGDIR"
@@ -41,9 +42,9 @@ run() {  # run <machine> <suite: demos|commands> [ids...]
   local sc=() log=$LOGDIR/$m.$suite${1:+-subset}.log
   [ $suite = commands ] && sc=(--scenarios tests/commands.json --golden tests/golden/commands)
   python3 tools/demo_capture.py check --crt "$CRT" "${sc[@]}" -j $J --video $video --kernal $kernal --dos $dos "$@" > "$log" 2>&1
-  local rc=$? n=$(grep -cE '^(PASS|FAIL|ERROR|KNOWN) ' "$log") p=$(grep -c '^PASS ' "$log") k=$(grep -c '^KNOWN ' "$log")
-  summary+=$(printf "\n%-18s %-9s %s  %d/%d pass%s" "$m" "$suite${1:+ (subset)}" "$([ $rc = 0 ] && echo PASS || echo FAIL)" \
-             $p $n "$([ $k -gt 0 ] && echo ", $k known")")
+  local rc=$? n=$(grep -cE '^(PASS|FAIL|ERROR|KNOWN) ' "$log") p=$(grep -c '^PASS ' "$log") k=$(grep -c '^KNOWN ' "$log") s=$(grep -c '^SKIP ' "$log")
+  summary+=$(printf "\n%-18s %-9s %s  %d/%d pass%s%s" "$m" "$suite${1:+ (subset)}" "$([ $rc = 0 ] && echo PASS || echo FAIL)" \
+             $p $n "$([ $k -gt 0 ] && echo ", $k known")" "$([ $s -gt 0 ] && echo ", $s needs TSB Neo (skipped)")")
   [ $rc = 0 ] || { fails=$((fails + 1)); grep -E '^(FAIL|ERROR) ' "$log" | sed "s/^/    $m: /"; }
 }
 

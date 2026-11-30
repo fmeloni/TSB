@@ -79,7 +79,8 @@ tstart
 }
 tend
 
-ramimg	!bin "../../build/u38/fl/ram_c000.bin"
-dfimg	!bin "../../build/u38/fl/df.bin"
-ffimg	!bin "../../build/u38/fl/ff.bin"
+; the images come from the build directory (tools/u38crt.py assembles this file there)
+ramimg	!bin "ram_c000.bin"
+dfimg	!bin "df.bin"
+ffimg	!bin "ff.bin"
 	!fill $a000 - *, $ff

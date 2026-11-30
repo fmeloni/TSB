@@ -1,9 +1,10 @@
 ; -----------------------------------------------------------------------------
 ; TSB Ultra - phase B4 code in flash bank U38_B4_BANK (included in that bank's extras by tools/u38gen.py):
 ;   - start-up screen (decision 9 of 29 Nov) and the GO mode table (B4.2), moved here from bank 1
-;   - the Neo-only check at RUN and at LOAD (B4.4, decision 3a), the warning, the switch to TSB Neo keeping the
-;     program (B4.3)
 ;   - MEM RESERVE n (B4's provisional reserve command) and LOAD's automatic reservation (decision 3b)
+;   - only with U38_NEOCHECK (build flag, OFF by default; Fafa 30 Nov: "pending, future release"): the Neo-only
+;     check at RUN and at LOAD (B4.4, decision 3a), the warning, the too-large rule and the switch to TSB Neo
+;     keeping the program (B4.3). Build: U38_NEOCHECK=1 make -B build.
 ; Data: b4data.a (TSB Neo's addresses as bitmaps, tools/neolabels.py). The same rules in Python:
 ; tools/neodetect.py --target ultra (scan_ultra, load_ultra); tests/detector/cases_ultra.json checks both.
 ; Runs in TSB state; BASIC ROM routines through this bank's RC thunks, TSB Neo's code through FJ/FC thunks.
@@ -170,6 +171,7 @@ nr_bank = * - 1
 	jmp $fce2
 nr_end
 
+!ifdef U38_NEOCHECK {
 ; =============================================================================
 ; B4.3: switch to TSB Neo keeping the program (Y at the warning). A = 1: RUN it there, 0: not (LOAD in direct
 ; mode). The record for the keep launcher (ROML bank 4, additions/easyflash/ef_launcher.a NEO_KEEP) goes to
@@ -189,6 +191,7 @@ u38_toneo
 	sta $df3a
 	lda #4
 	jmp neo_reset
+}	; U38_NEOCHECK
 
 ; =============================================================================
 ; RUN and NEW (bank 1's ipr3, A = token, Y = 0): RUN -> the Neo-only check; NEW ends the reservation (decision 8).
@@ -202,16 +205,20 @@ u38_runchk
 	sta u38_umem_lo+1
 	lda #$a2
 	bne rk_x
-+	cmp #$8a
++
+!ifdef U38_NEOCHECK {
+	cmp #$8a
 	bne rk_x
 	jsr u38_detect
 	bcc rk_run
 	ldx #1			; RUN: after the switch, RUN it in TSB Neo
 	jsr u38_warn
 rk_run	lda #$8a
+}
 rk_x	ldy #0
 	rts
 
+!ifdef U38_NEOCHECK {
 ; =============================================================================
 ; The warning. A = 0: Neo-only; A = 1: Neo-only but too large for TSB Neo (no Y). X = 1: RUN after the switch.
 ; Returns on N (or too large); Y switches to TSB Neo (does not return).
@@ -776,6 +783,7 @@ b4_big	ldx $2e
 	rts
 dt_big	lda #1
 	rts
+}	; U38_NEOCHECK (warning, detector)
 
 ; =============================================================================
 ; MEM RESERVE n (B4's provisional reserve command; decision 8's command comes with the Ultra memory feature):
@@ -820,6 +828,54 @@ mr_iq	ldx #$0e
 mr_neo	ldy #1
 	jmp b4_memnrml
 
+; =============================================================================
+; LOAD's automatic reservation (decision 3b; Fafa 30 Nov: from the end address after the load), from bank 2's
+; sysload after the KERNAL's LOAD returned: a LOAD (not VERIFY: $93 = 0) that ended in $A001-$C000 reserves
+; $A000 up to its end ($AE/$AF), if that is more than reserved so far. The KERNAL keeps no start address, so a file
+; ending above $C000 reserves nothing (MEM RESERVE covers it). Returns to the LOAD's caller in BASIC state.
+!ifndef U38_NEOCHECK {
+u38_ldpost
+	bcs lp_x0		; LOAD error: nothing
+	php
+	pha
+	txa
+	pha
+	tya
+	pha
+	lda $93			; VERIFY: nothing
+	bne +
+	jsr lp_resv
++	pla
+	tay
+	pla
+	tax
+	pla
+	plp
+lp_x0	jmp ev_ret
+}
+; [$A000, end) with end in $A001-$C000 -> reserved up to end
+lp_resv	lda $af
+	cmp #$a0
+	bcc ++			; ends below $A000
+	bne +
+	lda $ae
+	beq ++			; ends at $A000
+	lda $af
++	cmp #$c0
+	bcc +
+	bne ++			; ends above $C000: start unknown, nothing
+	ldx $ae
+	bne ++
++	ldx $ae
+	cpx u38_umem_lo		; more than reserved so far?
+	pha
+	sbc u38_umem_lo+1
+	pla
+	bcc ++
+	stx u38_umem_lo
+	sta u38_umem_lo+1
+++	rts
+!ifdef U38_NEOCHECK {
 ; =============================================================================
 ; LOAD (decision 3a/3b), from bank 2's sysload. Before: u38_ldpre reads the start address of a secondary-address-1
 ; file (two header bytes through OPEN/CHKIN/CHRIN on file 127; JiffyDOS's fast load does not call ISTOP, so this is
@@ -903,30 +959,6 @@ lp_x	pla
 	pla
 	plp
 lp_x0	jmp ev_ret
-; reservation: [start, end) meets $A000-$BFFF -> reserved up to min(end, $C000) (from $A000, decision 8)
-lp_resv	lda u38_ldst+1
-	cmp #$c0
-	bcs ++			; starts at/above $C000
-	lda $af
-	cmp #$a0
-	bcc ++			; ends below $A000
-	bne +
-	lda $ae
-	beq ++			; ends at $A000
-+	ldx $ae
-	lda $af
-	cmp #$c0
-	bcc +
-	ldx #0			; min(end, $C000)
-	lda #$c0
-+	cpx u38_umem_lo		; more than reserved so far?
-	pha
-	sbc u38_umem_lo+1
-	pla
-	bcc ++
-	stx u38_umem_lo
-	sta u38_umem_lo+1
-++	rts
 ; LOAD-time rules: start in NEO8, or in PATCH_AB (no reservation, no MEM RESERVE in the program); rule 2: a JSR or
 ; JMP in the loaded bytes to a CODE8 label. Not for a file at $0801 (a BASIC program loaded with ,1).
 lp_neo	lda u38_ldst
@@ -1037,6 +1069,8 @@ lp_rd	lda d_p+1
 	ldy #0
 	rts
 
+}	; U38_NEOCHECK (LOAD-time rules)
+
 ; =============================================================================
 ; texts (one page; offsets with b4_print); the source runs under !ct pet: lower-case letters are PETSCII $41-$5A
 b4_texts
@@ -1049,6 +1083,7 @@ u38_scr2 = * - b4_texts
 	!text "      ", 0
 u38_scr3 = * - b4_texts
 	!text " ultra memory bytes free", $0d, 0
+!ifdef U38_NEOCHECK {
 w_txt1 = * - b4_texts
 	!byte $0d
 	!text "this program seems to be written to run only in tsb neo.", 0
@@ -1056,8 +1091,11 @@ w_txt2 = * - b4_texts
 	!text " start tsb neo? (y/n) ", 0
 w_big = * - b4_texts
 	!text " it is too large for tsb neo.", $0d, 0
+}
 w_res = * - b4_texts
 	!text "reserve"
 !if * - b4_texts > 255 { !error "b4.a: texts longer than a page" }
 
+!ifdef U38_NEOCHECK {
 	!src "b4data.a"
+}

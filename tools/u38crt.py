@@ -77,20 +77,22 @@ def main(a):
     ad = os.path.join(ROOT, "additions/ultra38")
     subprocess.check_call([acme, "-f", "plain", "-DU38_BEFCOLD=%d" % L["befcold"], "-DU38_DF_AT=%d" % base, "-DU38_DF_LEN=%d" % len(df),
                            "-DU38_FF_LEN=%d" % len(ff), "-o", os.path.abspath(os.path.join(bd, "launcher.bin")),
-                           "u38_launcher.a"], cwd=ad)
+                           os.path.join(ad, "u38_launcher.a")], cwd=bd)   # (its !bin images are in bd)
     subprocess.check_call([acme, "-f", "plain", "-DU38_LAUNCH_BANK=%d" % LAUNCH_BANK, "-o",
                            os.path.abspath(os.path.join(bd, "boot.bin")), "ef_boot38.a"], cwd=ad)
     roml_neo = open(os.path.join(ROOT, "build/ef_roml.bin"), "rb").read()
     roml = {i // 0x2000: roml_neo[i:i + 0x2000] for i in range(0, len(roml_neo), 0x2000)}
     assert max(roml) < LAUNCH_BANK
     roml[LAUNCH_BANK] = open(os.path.join(bd, "launcher.bin"), "rb").read()
-    # B4.3: ROML bank 4 = the v0.1 launcher built with NEO_KEEP (switch to TSB Neo keeping the program)
-    lr, ln = labels(os.path.join(ROOT, "build/ef_roml.lbl")), labels(os.path.join(ROOT, "build/tsbneo_disk.lbl"))
-    subprocess.check_call([acme, "-f", "plain", "-DNEO_KEEP=1", "-DNEO_MAINPRG=%d" % lr["mainprg"],
-                           "-DNEO_DSCBMOUT=%d" % ln["dscbmout"], "-o", os.path.abspath(os.path.join(bd, "neo_keep.bin")),
-                           "-l", os.path.abspath(os.path.join(bd, "neo_keep.lbl")), "ef_launcher.a"],
-                          cwd=os.path.join(ROOT, "additions/easyflash"))
-    roml[KEEP_BANK] = open(os.path.join(bd, "neo_keep.bin"), "rb").read()
+    # B4.3: ROML bank 4 = the v0.1 launcher built with NEO_KEEP (switch to TSB Neo keeping the program); only with the
+    # Neo-only check (U38_NEOCHECK=1; pending, future release: Fafa 30 Nov)
+    if u38gen.NEOCHECK:
+        lr, ln = labels(os.path.join(ROOT, "build/ef_roml.lbl")), labels(os.path.join(ROOT, "build/tsbneo_disk.lbl"))
+        subprocess.check_call([acme, "-f", "plain", "-DNEO_KEEP=1", "-DNEO_MAINPRG=%d" % lr["mainprg"],
+                               "-DNEO_DSCBMOUT=%d" % ln["dscbmout"], "-o", os.path.abspath(os.path.join(bd, "neo_keep.bin")),
+                               "-l", os.path.abspath(os.path.join(bd, "neo_keep.lbl")), "ef_launcher.a"],
+                              cwd=os.path.join(ROOT, "additions/easyflash"))
+        roml[KEEP_BANK] = open(os.path.join(bd, "neo_keep.bin"), "rb").read()
     romh[0] = open(os.path.join(bd, "boot.bin"), "rb").read()
     roml = {k: v + b"\xff" * (0x2000 - len(v)) for k, v in roml.items()}
     assert all(len(v) == 0x2000 for v in list(roml.values()) + list(romh.values())), [(k, len(v)) for k, v in romh.items()]

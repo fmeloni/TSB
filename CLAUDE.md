@@ -123,8 +123,30 @@ is used; the Classic Simons slot is dropped.
 - B4 (reports/B4-ultra-features.md): build/u38_spike.crt = TSB Ultra with GO, the Neo-only check at RUN/LOAD, the switch
   to TSB Neo keeping the program, Ultra memory protection; build/u38_reu.crt = the same as REU-aware CRT (subtype 1).
   Detector split 15 Neo-only / 24 Ultra (tests/detector/expected_ultra.json). Demos 44/44 from Ultra, commands 22/22,
-  D4 met (median +4.5% / worst +11.4% PAL), matrix gate PASS on all 8 for both CRTs. Open for Fafa: exempt literal 32768
-  ($8000) from rule 1 (false positive, no effect on the corpus); MEM RESERVE's final keyword.
+  D4 met (median +4.5% / worst +11.4% PAL), matrix gate PASS on all 8 for both CRTs (first B4 gate, 29 Nov).
+- **B4 reviewed (Fafa, 30 Nov). Decisions:**
+  1. **Neo-only check: pending, future release.** Removed from the production cartridge: the check at RUN, the Neo-only
+     part of LOAD's check (rule 2, the start-address test and its extra file open), the too-large rule and the switch to
+     TSB Neo keeping the program (ROML bank 4's keep launcher). Their sources (b4.a, u38gen.py, u38crt.py), the Python
+     model (tools/neodetect.py --target ultra) and their tests stay behind the build flag **U38_NEOCHECK** (OFF by
+     default; `U38_NEOCHECK=1 make -B build`, and the same variable for the harness and tests/u38_b4.py). Kept:
+     LOAD's automatic reservation, from the END address after the load ($AE/$AF; the KERNAL keeps no start address:
+     a file ending above $C000 reserves nothing), not on VERIFY ($93).
+  2. Ultra memory protection unchanged (error 46; POKE/SYS/MEMPEEK/D!POKE; reservation by MEM RESERVE or LOAD,8,1;
+     PEEK and machine code not checked). D!POKE checks both bytes (addr and addr+1).
+  3. SYS into Ultra memory runs with $01=$36 (accepted): machine code in Ultra memory can call the KERNAL but not BASIC
+     ROM routines ($A000-$BFFF is RAM while it runs). User notes: additions/ultra38/user-notes.md. Open item for the
+     Ultra memory phase: a BASIC-ROM call helper, RAM budget permitting.
+  4. Accepted: MEM RESERVE as provisional keyword (final keyword after the tokenizer-collision check, Ultra memory
+     phase); check_detect_sprites accepting either result.
+  5. corpus/*.d64 git-ignored; README says where tsbneo_260228.d64 comes from (tsbneo.d64 in godot64.de's tsb.zip).
+  6. **B5 documentation note:** the user manual gets the Ultra memory map, the use of Ultra memory, the reserve command,
+     and the rule "Programs written for TSB Neo that use its internal addresses need TSB Neo: type GO NEO, then load
+     them again."
+  Tests: the 24 Ultra programs run in Ultra against TSB Neo's goldens; the 15 Neo-set programs run on TSB Neo only
+  (SKIP "needs TSB Neo" on Ultra CRTs, tools/demo_capture.py). tests/u38/strings.bas keeps b>=32768.
+  Gate after the review (30 Nov): matrix gate PASS on all 8 for both CRTs (Ultra: 26/26 demos + 18 needs TSB Neo,
+  commands 22/22), D4 unchanged (+4.5% / +11.4% PAL). Freed by the removal: 3616 bytes in bank 8, 10 in always-visible RAM.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
@@ -295,14 +317,16 @@ the cartridge ships as TSB Neo + GO 64 only.
 - Ultra facts (B4, VICE): RAM core at $DF20-$DFFF (run-time bytes at REU mirror offsets $0B-$1F: core_bank $DF2B,
   t_a, t_p, jv; tools/u38crt.py refuses a core byte that would start an REU DMA). Parts of the flash build may have
   several address ranges (SCRSV/SCRLD: byte loops RAM part S, parameter code in bank 4). B4 code in bank 8
-  (additions/ultra38/b4.a): start-up screen, GO table, detector (bitmaps from tools/neolabels.py), warning, switch,
-  MEM RESERVE n (provisional reserve command; final keyword open), LOAD checks. ROML bank 4 = the v0.1 launcher with
+  (additions/ultra38/b4.a): start-up screen, GO table, MEM RESERVE n (provisional reserve command; final keyword
+  open), LOAD's reservation; with U38_NEOCHECK only: detector (bitmaps from tools/neolabels.py), warning, switch. ROML bank 4 (U38_NEOCHECK only) = the v0.1 launcher with
   NEO_KEEP (switch keeping the program: record in EasyFlash RAM $DF3A-$DF3F, relink at $033C). TSB Neo's PRINT USING
   rounding reads leftover bytes at $0100 (FOUT buffer): the v0.1 copy loop must stay byte-identical there. TSB's
-  RESUME NEXT goes on at the next line, not the next statement. JiffyDOS's fast LOAD does not call ISTOP ($0328); the
-  start address of a ,1 file is read with OPEN 127 first. Error 46 = ?ILLEGAL ULTRA ACCESS ERROR (TSB prints its
+  RESUME NEXT goes on at the next line, not the next statement. JiffyDOS's fast LOAD does not call ISTOP ($0328); no KERNAL
+  (stock or JiffyDOS) keeps a ,1 file's start address after LOAD ($C1/$C2 is the RAM test's leftover $A000).
+  A direct-mode LOAD,8,1 leaves VARTAB at the load's end (stock C64 and Neo too: ?OUT OF MEMORY until NEW).
+  tools/u38free.py DIR: free bytes per flash bank and in the always-visible RAM helpers. Error 46 = ?ILLEGAL ULTRA ACCESS ERROR (TSB prints its
   errors with two spaces before ERROR, as TSB Neo). TSB.HSG NTSC split: ldx #$1c at $79AF (D-2.0b); old NTSC
-  (6567R56A) not clean with either value. The harness answers Ultra's Neo-only warning with Y (tools/demo_capture.py)
+  (6567R56A) not clean with either value. With U38_NEOCHECK the harness answers Ultra's Neo-only warning with Y (tools/demo_capture.py)
   and checks it against tests/detector/expected_ultra.json; tests/u38_b4.py, tests/u38_hsg_split.py,
   tests/u38_hwtest.py (tests/hw/ultra-hwtest.d64, goldens tests/golden/hwtest/<machine>.txt).
 - ACME is needed for `make build` (`brew install acme`, or tools/setup-linux.sh on Linux).

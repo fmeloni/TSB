@@ -1,4 +1,4 @@
-tsb ultra hardware test 1.0
+tsb ultra hardware test 1.1
 video pal, 312 lines, 6569
 kernal jiffydos
 pass basic bytes free 38911

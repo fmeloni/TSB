@@ -109,7 +109,9 @@ class Vice:
         args += ["-raminitrandomchance", "0", "-seed", "1", "-jamaction", "2"]   # JAM: stop in the monitor (no dialog)
         args += machine_args()
         if warp: args.append("-warp")
-        if crt and crt != "-": args += ["-cartcrt", crt]
+        # +easyflashcrtwrite: VICE otherwise writes an EasyFlash CRT back on exit, with its own header (name
+        # "EasyFlash", version 1.00: the REU-aware subtype 1 of build/u38_reu.crt was lost that way; found 30 Nov)
+        if crt and crt != "-": args += ["-cartcrt", crt, "+easyflashcrtwrite"]
         if d64:
             # read-only by default: never modify the corpus; d64rw only for scratch copies.
             # No -busdevice8: it enables VICE's virtual IEC device, which then answers instead of the

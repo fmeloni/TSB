@@ -45,6 +45,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vicemon, tsblist
 JIFFY_KERNAL = False   # set in main() from the machine (C64_KERNAL / --kernal)
 CRT_NAME = ""          # set in main(): --crt file name without .crt
+# Fafa, 30 Nov: TSB Ultra's Neo-only check is built only with U38_NEOCHECK=1 (pending). Without it the Neo-set
+# programs (tests/detector/expected_ultra.json) are tested on TSB Neo only: SKIP "needs TSB Neo" on an Ultra CRT.
+NEOCHECK = os.environ.get("U38_NEOCHECK", "0") not in ("", "0")
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PARTS = ["screen", "color", "bitmap", "charset", "vic", "sprites"]
@@ -526,7 +529,7 @@ def neo_set(sc):
 def compare(sc, res, gdir):
     bad = [res["error"]] if res["error"] else []
     if NEO_LOOK and res.get("neo_switch") and not neo_set(sc): bad.append("unexpected Neo-only warning (%s)" % res["neo_switch"])
-    if NEO_LOOK and neo_set(sc) and not res.get("neo_switch") and not res["error"]: bad.append("no switch to TSB Neo")
+    if NEO_LOOK and NEOCHECK and neo_set(sc) and not res.get("neo_switch") and not res["error"]: bad.append("no switch to TSB Neo")
     bad += text_problems(sc, res)
     want = sorted(x for x in os.listdir(gdir) if os.path.isdir(os.path.join(gdir, x))) if os.path.isdir(gdir) else []
     got = [cp_dir(i, c[0]) for i, c in enumerate(res["checkpoints"])]
@@ -605,6 +608,8 @@ def main(a):
 
     def one(sc):
         g = os.path.join(opts["--golden"], sc["id"])
+        if NEO_LOOK and not NEOCHECK and neo_set(sc) and mode != "capture":
+            return sc, "SKIP needs TSB Neo (Neo-only program; the check is pending, U38_NEOCHECK)", {}
         try:
             if mode == "capture":
                 r = run_scenario(sc, crt, d64, g)
@@ -625,7 +630,7 @@ def main(a):
             word = status.split()[0]
             print(f"{word:8} {sc['id']:24} {status[len(word):].strip()}  [{r.get('frames', '?')} frames, "
                   f"{len(r.get('checkpoints', []))} checkpoints]", flush=True)
-            fails += word not in ("PASS", "captured", "KNOWN")
+            fails += word not in ("PASS", "captured", "KNOWN", "SKIP")
     return 1 if fails else 0
 
 

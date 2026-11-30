@@ -1,4 +1,4 @@
-tsb ultra hardware test 1.0
+tsb ultra hardware test 1.1
 video ntsc, 263 lines, 6567r8
 kernal jiffydos
 pass basic bytes free 38911

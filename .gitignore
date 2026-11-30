@@ -7,3 +7,5 @@ __pycache__/
 
 # Commercial / copyrighted ROMs and disk images: never commit
 corpus/roms/
+# disk images of the test corpus (e.g. corpus/tsbneo_260228.d64 from the TSB download, see README.md)
+corpus/*.d64

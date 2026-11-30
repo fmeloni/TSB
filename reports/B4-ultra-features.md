@@ -1,8 +1,47 @@
 # B4 — TSB Ultra features
 
-Phase B4 of the plan, decisions of 29 Nov (CLAUDE.md, "Decisions for B4"). Build: `make build` →
-**build/u38_spike.crt** (TSB Ultra) and **build/u38_reu.crt** (the same image as "REU-aware EasyFlash", CRT
-subtype 1). All results are from VICE 3.10 unless marked otherwise; no real-hardware run yet (decision 12).
+Phase B4 of the plan, decisions of 29 Nov (CLAUDE.md, "Decisions for B4"), revised after Fafa's review of 30 Nov
+(next section). Build: `make build` → **build/u38_spike.crt** (TSB Ultra) and **build/u38_reu.crt** (the same image
+as "REU-aware EasyFlash", CRT subtype 1). All results are from VICE 3.10 unless marked otherwise; no real-hardware run
+yet (decision 12).
+
+## Review of 30 Nov: what changed
+
+| Decision (Fafa, 30 Nov) | Done |
+|---|---|
+| 1. Neo-only check pending (future release) | Removed from the production build: the check at RUN, LOAD's Neo-only rules (rule 2, start-address test and its extra OPEN 127), the too-large rule, the warning and the switch keeping the program (ROML bank 4's keep launcher is no longer in the CRT). All of it stays in the sources behind the build flag **U38_NEOCHECK** (OFF by default): `U38_NEOCHECK=1 make -B build`. Checked: the flag-on build still passes all of tests/u38_b4.py (detect 19/19, protect, reserve, switch Y/N, too large, load) [Certain, VICE] |
+| 1. Kept: LOAD's automatic reservation | Taken from the **end address** after the load ($AE/$AF): end in $A001-$C000 → $A000 up to the end reserved; not on VERIFY ($93). No KERNAL keeps the start address — checked on stock and JiffyDOS KERNAL, each with stock and JiffyDOS 1541: $C1/$C2 still hold the RAM test's $A000 after loads to $C000 and $9800 — so a file ending above $C000 reserves nothing (MEM RESERVE covers it) [Certain, VICE] |
+| 2. D!POKE checks both bytes | `u38_dpchk` checks addr and addr+1 (9 bytes of always-visible RAM). Test: D!POKE 40959 without a reservation → ?ILLEGAL ULTRA ACCESS ERROR (b4prot.bas line 96, hardware test) [Certain, VICE] |
+| 3. SYS with $01=$36 | documented in CLAUDE.md and the new user notes additions/ultra38/user-notes.md (KERNAL callable, BASIC ROM not) |
+| 5. corpus/*.d64 | git-ignored; README.md says where tsbneo_260228.d64 comes from: `tsbneo.d64` in godot64.de's tsb.zip (dated 2026-02-28), byte-identical (SHA-1 664c29d4…) [Certain] |
+| 6. B5 documentation note | in CLAUDE.md; the user notes are its first draft |
+| Tests | strings.bas back to `b>=32768` (passes: no check). Ultra CRTs: the 24 Ultra programs against TSB Neo's goldens, the 15 Neo-set programs SKIP "needs TSB Neo" (run on build/TSBneo.crt). tests/u38_b4.py default parts: protect, reserve (direct-mode LOAD"B4MC",8,1 + SYS 40960; part of every matrix machine's run), nocheck (a Neo-only program and LOAD"EXT.DIRSELECT",8,1 give no warning). Hardware test 1.1 with the D!POKE case (8 sub-cases), goldens recaptured: 11/11 on all 9 machines |
+
+**Bytes freed by the removal** (tools/u38free.py on both builds) [Certain]:
+
+| | with U38_NEOCHECK | production (flag off) | freed |
+|---|---:|---:|---:|
+| flash bank 8 (B4 code) | 353 free | **3,969 free** | 3,616 |
+| flash bank 2 (LOAD hook) | 2,595 free | 2,627 free | 32 |
+| always-visible RAM ($C750-$C9CE helpers) | 47 free | **57 free** | 10 (LOAD's variables) |
+| ROML bank 4 (keep launcher) | used | empty | 8K bank |
+
+(The D!POKE fix takes 9 of the 10 RAM bytes: 56 free at the first B4 gate, 57 now.)
+
+**Found on the way** [Certain, VICE]:
+- **VICE wrote the EasyFlash CRT back on exit** (EasyFlash "write to .crt" on by default in this VICE build) with
+  its own header: name "EasyFlash", version 1.00, subtype 0. Every test run therefore turned build/u38_reu.crt into a
+  plain EasyFlash CRT. The flash bytes were unchanged, and VICE ignores the subtype, so earlier results stand. Fixed:
+  tools/vicemon.py passes `+easyflashcrtwrite`. After the fix the REU scenarios (img_viewer_koala,
+  img_viewer_artstudio, writeimages2reu) pass on build/u38_reu.crt and its header keeps subtype 1.
+- additions/ultra38/u38_launcher.a read its RAM images from the fixed path build/u38/fl, so a build in any other
+  directory got the default build's $C000 RAM image (the flag-on CRT booted with "0 ULTRA MEMORY BYTES FREE").
+  tools/u38crt.py now assembles it in the build directory; the default CRT is unchanged apart from the header name above.
+- A direct-mode `LOAD"x",8,1` leaves VARTAB at the load's end on a stock C64, on TSB Neo and on Ultra, so string
+  expressions give ?OUT OF MEMORY until NEW; plain SYS/POKE work. **Question for Fafa:** the usual
+  `LOAD"MC",8,1` / `NEW` / `SYS 40960` gives ?ILLEGAL ULTRA ACCESS ERROR in Ultra, because NEW ends the reservation
+  (decision 8). Proposal: NEW keeps a reservation made by LOAD (only MEM RESERVE 0 and a reset end it) [Certain for
+  the behaviour; the proposal is my suggestion].
 
 ## Summary
 
@@ -10,15 +49,15 @@ subtype 1). All results are from VICE 3.10 unless marked otherwise; no real-hard
 |---|---|
 | B4.1 start-up screen | rows 1, 3, 4 and colours as tests/golden/u38_boot (tests/u38_spike.py); the hardware test reads the same rows on all 8 machines [Certain, VICE] |
 | B4.2 GO | GO 64 (stock C64, 38911), GO NEO (TSB Neo, code as released), GO TO unaffected, GO 51 not a mode (tests/u38_spike.py) [Certain, VICE] |
-| B4.3 switch to TSB Neo keeping the program | Y: TSB Neo boots unchanged, gets the program back, READY, RUN; its code $8000-$BFFF byte-identical to the released image afterwards; the program runs once [Certain, VICE] |
-| B4.4 Neo-only check + Ultra memory protection | in ROM (bank 8) and as a Python model, the same walk; **15 Neo-only / 24 Ultra** on the demo disk (+ the disk's boot loader), all 19 synthetic cases agree between ROM, model and the expectation; ?ILLEGAL ULTRA ACCESS ERROR = TSB error 46 [Certain, VICE] |
-| B4.5 all demos from Ultra | **44/44 scenarios** (39 programs; 15 Neo-set programs after the automatic switch) match TSB Neo's goldens on pal-stock-stock and ntsc-stock-stock; command suite 22/22. One intended difference (old_at, below) [Certain, VICE] |
-| B4.6 hardware test disk | tests/hw/ultra-hwtest.d64: 11/11 checks on all 8 matrix machines and on old NTSC, goldens per machine [Certain, VICE] |
+| B4.3 switch to TSB Neo keeping the program | **pending (U38_NEOCHECK only)**. In that build: Y: TSB Neo boots unchanged, gets the program back, READY, RUN; its code $8000-$BFFF byte-identical to the released image afterwards; the program runs once [Certain, VICE] |
+| B4.4 Neo-only check + Ultra memory protection | check **pending (U38_NEOCHECK only)**; protection in the production build (D!POKE both bytes). Check, in the flag build: in ROM (bank 8) and as a Python model, the same walk; **15 Neo-only / 24 Ultra** on the demo disk (+ the disk's boot loader), all 19 synthetic cases agree between ROM, model and the expectation; ?ILLEGAL ULTRA ACCESS ERROR = TSB error 46 [Certain, VICE] |
+| B4.5 all demos from Ultra | **26/26 Ultra-set scenarios** (24 programs) match TSB Neo's goldens on all 8 machines (2 with the old show_drives `known`); the 15 Neo-set programs (18 scenarios) are "needs TSB Neo" and pass on TSB Neo's CRT (44/44, or 43/44 + show_drives known under the JiffyDOS KERNAL); command suite 22/22 [Certain, VICE] |
+| B4.6 hardware test disk | tests/hw/ultra-hwtest.d64 version 1.1 (adds D!POKE 40959 beyond the reservation): 11/11 checks on all 8 matrix machines and on old NTSC, goldens per machine; no check depended on the Neo-only check [Certain, VICE] |
 | Decision 1 (REU) | RAM core moved to $DF20-$DFFF; REU-aware CRT built; IMG VIEWER (2 scenarios) and WRITEIMAGES2REU pass on it with an REU [Certain, VICE] |
-| Decision 2 (RAM) | SCRSV/SCRLD's RAM part 325 → 96 bytes; B4's new code in bank 8, bank 1 has 316 bytes free (was 83) [Certain] |
+| Decision 2 (RAM) | SCRSV/SCRLD's RAM part 325 → 96 bytes; B4's new code in bank 8, bank 1 has 316 bytes free (was 83); always-visible RAM 57 bytes free [Certain] |
 | Decision 4 (D-2.0b) | NTSC split screen clean in Ultra (100 of 100 sampled frames); TSB Neo unchanged (not clean on NTSC) [Certain, VICE] |
-| D4 | **met**: median +4.5% / worst +11.4% (tsb_flow) PAL, +4.4% / +11.3% NTSC vs TSB Neo (targets 10% / 15%) [Certain, VICE cycle counts] |
-| Matrix gates | **PASS** on all 8 machines for both CRTs (after the strings.bas test fix; see "Matrix") [Certain, VICE] |
+| D4 | **met**: median +4.5% / worst +11.4% (tsb_flow) PAL, +4.4% / +11.3% NTSC vs TSB Neo (targets 10% / 15%), re-measured after the review, same numbers [Certain, VICE cycle counts] |
+| Matrix gates | **PASS** on all 8 machines for both CRTs, one clean run each after the review, all suites in the same run (see "Matrix") [Certain, VICE] |
 
 ## Decision 1: REU
 
@@ -50,10 +89,10 @@ EasyFlash Cart ROM ($DF00-DF1F not used)" for the 1541 Ultimate-II+ / Ultimate 6
   as more address ranges of part D (bank 4). The four bytes TSB Neo patches there are RAM variables (u38_skipslo/shi,
   u38_vramhi, u38_bmphi). The generator now allows a part to have several address ranges (chained `!pseudopc`).
 - Freed: 225 bytes of $C750-$C9CE, used by the 21 bytes of decision 1 (the k_* helpers) and B4's RAM code (POKE/SYS
-  fast path, the Ultra memory check, LOAD's variables). Free now: 56 bytes ($C997-$C9CE). Ultra memory's 64-byte block
+  fast path, the Ultra memory check, LOAD's variables). Free: 56 bytes at the first B4 gate; 57 since 30 Nov (LOAD's variables gone with the Neo-only check, D!POKE's second check added). Ultra memory's 64-byte block
   copy reserve (decision 8) is kept.
 - Bank use (bytes free below the common block): bank 1 316, bank 2 2595, bank 3 1356, bank 4 3532, bank 5 2128,
-  bank 6 3061, bank 7 2869, **bank 8 348** (B4 code + tables), bank 9 4336.
+  bank 6 3061, bank 7 2869, **bank 8 348** (B4 code + tables; 3,969 since the Neo-only check is pending), bank 9 4336.
 
 ## D-2.0b: TSB.HSG split screen on NTSC
 
@@ -73,7 +112,7 @@ patch cannot fix it" was wrong: one count step is enough, because the error sits
 Old NTSC (6567R56A, 64 cycles/line, optional): neither value is clean (Neo 26/60, Ultra 17/60 samples with a mixed
 line); fixing it needs the raster-line probe of the hardware test, left until Fafa says what his NTSC machine is.
 
-## B4.3: switch to TSB Neo keeping the program
+## B4.3: switch to TSB Neo keeping the program (pending: U38_NEOCHECK build only)
 
 On Y Ultra writes a record into EasyFlash RAM ($DF3A = $4E, first line link, program end (VARTAB), RUN flag; REU
 mirror offsets $1A-$1F, kept by a reset) and resets with ROML bank 4 in 8K mode. ROML bank 4 holds the v0.1
@@ -96,7 +135,7 @@ FOR TSB NEO.") and runs in Ultra (tests/u38_b4.py, a 32,139-byte program) [Certa
 
 ## B4.4: Neo-only check and Ultra memory protection
 
-### Rules (decision 3a)
+### Rules (decision 3a) — pending: U38_NEOCHECK build only (Fafa, 30 Nov)
 
 Implemented in additions/ultra38/b4.a and, as the same byte walk, in `tools/neodetect.py --target ultra`
 (`scan_ultra`, `load_ultra`); TSB Neo's addresses come from `tools/neolabels.py` (bitmaps in flash):
@@ -165,10 +204,10 @@ how often 32768 appears in other programs].
 - POKE, SYS, MEMPEEK and D!POKE with an address in $A000-$BFFF beyond the reservation stop with **?ILLEGAL ULTRA
   ACCESS ERROR**, TSB error **46** (ERRN, ON ERROR, RESUME as the others; printed with two spaces before ERROR, as
   TSB Neo prints its own errors). PEEK is not checked (it reads the BASIC ROM there), machine code is not checked.
-  D!POKE is my addition to the list (it is a POKE of two bytes); it checks its first byte only.
+  D!POKE is my addition to the list (it is a POKE of two bytes); since 30 Nov it checks both bytes.
 - The reservation is the first n bytes of $A000-$BFFF: `MEM RESERVE n` (0-8192, 0 ends it; B4's provisional form —
-  the final keyword comes with the Ultra memory feature after the tokenizer check) or LOAD's automatic reservation (a
-  load that touches $A000-$BFFF reserves up to its end). NEW and a reset end it; RUN and CLR keep it.
+  the final keyword comes with the Ultra memory feature after the tokenizer check) or LOAD's automatic reservation (since
+  30 Nov: a load that ends in $A001-$C000 reserves up to its end; a file ending above $C000 reserves nothing). NEW and a reset end it; RUN and CLR keep it.
 - **SYS into the reservation runs the RAM there** ($01 = $36: BASIC ROM out, cartridge off), so LOAD"MC",8,1 + SYS
   40960 works as the decision's test expects. On a stock C64 SYS 40960 would enter the BASIC ROM; this is my reading
   of the decision [Likely what was meant].
@@ -190,29 +229,36 @@ POKE 56 + $8000 RAM without a warning, PEEK 40960 = 148 from the BASIC ROM) [Cer
 
 ## B4.5: all demos from Ultra
 
-The harness types LOAD and RUN as for TSB Neo; when Ultra's warning appears it answers Y and follows the run into TSB
-Neo (tools/demo_capture.py). It also checks the switch against tests/detector/expected_ultra.json: a Neo-set program
-must switch, an Ultra-set program must not see the warning. Result on pal-stock-stock and ntsc-stock-stock:
-**44/44 scenarios** (39 programs) match TSB Neo's goldens [Certain, VICE]. The 3 B3 exceptions (DIRSELECT,
-EXTINSTALLER, SOUND2) now run in TSB Neo and match; their `known` entries are gone.
+After the review (decision 1) the production cartridge has no Neo-only check, so the demo suite is split by
+tests/detector/expected_ultra.json (tools/demo_capture.py):
 
-Intended difference: **old_at** — OLD-AT.TSB does not clear the screen and stops with its error on TSB Neo too. After
-the switch TSB Neo's start screen has no LOAD/SEARCHING/LOADING lines (the program was already in memory), so the same
-error line stands higher. Golden tests/golden/ultra/old_at/01_final; colours and VIC as in TSB Neo.
-check_detect_sprites (timing, B3) now accepts either result (TSB Neo's or the Ultra one): which one appears depends on
-the machine and on Ultra's exact speed.
+- **Ultra set: 24 programs, 26 scenarios.** The harness types LOAD and RUN as for TSB Neo and compares with TSB Neo's
+  goldens. Result: **26/26** on all 8 machines; on ntsc-jiffy-stock and pal-jiffy-jiffy show_drives is the old
+  `known` (ST=-128 bus timing under the JiffyDOS KERNAL, both CRTs) [Certain, VICE]. check_detect_sprites (timing,
+  B3) accepts either result (TSB Neo's or the Ultra one), as accepted on 30 Nov.
+- **Neo set: 15 programs, 18 scenarios — "needs TSB Neo".** On an Ultra CRT these are reported as
+  `SKIP needs TSB Neo` (not a failure); they are tested on TSB Neo only (build/TSBneo.crt: 44/44 on the 4 stock-KERNAL
+  machines, 43/44 + show_drives known on the 4 JiffyDOS-KERNAL ones). Programs (scenarios): tsbdemo_graphics,
+  tsbdemo_basic, tsbdemo_keywords, tsbdemo_exit_speed (the TSB demo, 4 scenarios), TEXT-IN-GFX, GRAFIKFONTS, MAYHEM,
+  4FACHZOOM, SCREENS, MAP, MULTIMAP, BLOCKCOPY, DIRSELECT, SOUND2, NEOBLISTER, SMON, EXTINSTALLER, OLD-AT. The user's
+  rule (B5 manual): "Programs written for TSB Neo that use its internal addresses need TSB Neo: type GO NEO, then load
+  them again."
+- With `U38_NEOCHECK=1` the harness still answers the warning with Y and runs all 44 scenarios from Ultra, as at the
+  first B4 gate; old_at's intended golden (tests/golden/ultra/old_at, no LOAD lines after the switch) is used only
+  there.
 
 ## B4.6: hardware test disk
 
-tests/hw/ultra-hwtest.d64 (built by tests/hw/build.py from tests/hw/ultra-hwtest.bas and tests/hw/raster.a; only this
-program on it, no ROM bytes). LOAD"ULTRA-HWTEST",8 and RUN right after the start-up screen.
+tests/hw/ultra-hwtest.d64, version 1.1 (built by tests/hw/build.py from tests/hw/ultra-hwtest.bas and tests/hw/raster.a;
+only this program on it, no ROM bytes). LOAD"ULTRA-HWTEST",8 and RUN right after the start-up screen. None of its
+checks used the Neo-only check; 1.1 only adds the D!POKE case (both bytes checked) and the title.
 
 - Machine lines: `VIDEO PAL, 312 LINES, 6569` (PAL/NTSC from $02A6; the highest raster line from a 26-byte probe in the
   tape buffer: 312 = 6569, 263 = 6567R8, 262 = 6567R56A), `KERNAL STOCK` / `KERNAL JIFFYDOS` (its name at $E47C).
 - 11 checks, one PASS/FAIL line each: BASIC bytes 38911; the start-up screen's rows 1/3/4 (skipped if no longer on the
   screen); 8192 bytes of Ultra memory (no access before MEM RESERVE, 256 sampled bytes after); SYS into Ultra memory;
   ?ILLEGAL ULTRA ACCESS ERROR (7 cases: POKE, MEMPEEK, SYS, D!POKE beyond the reservation, POKE inside it, after MEM
-  RESERVE 0, MEM RESERVE 9000 → ILLEGAL QUANTITY); PEEK reads the BASIC ROM; RAM under the KERNAL; TSB functions
+  RESERVE 0, MEM RESERVE 9000 → ILLEGAL QUANTITY: 8 sub-cases with D!POKE 40959 beyond a reservation); PEEK reads the BASIC ROM; RAM under the KERNAL; TSB functions
   (EXOR, MOD, DIV, FRAC, $, %, NRM, $$, DUP, PLACE); structures (REPEAT, LOOP/EXIT IF, EXEC/PROC, ELSE); D!POKE/
   D!PEEK/MEMPEEK; HIRES PLOT/TEST. Then `SUMMARY: 11 PASS 0 FAIL` and `ALL CHECKS PASSED`.
 - tests/u38_hwtest.py runs it in VICE as a user does and compares the screen with tests/golden/hwtest/<machine>.txt:
@@ -235,26 +281,27 @@ Re-measured at this gate (`make bench-ultra`, cycles from RUN to READY., MEMSIZ 
 | v2_string | +1.0% | +0.9% | +7.6% | +8.6% |
 
 **Median +4.5% / worst +11.4% (PAL), +4.4% / +11.3% (NTSC): D4 met** (median <= 10%, worst <= 15%), unchanged from B3
-within 0.1% (B4's POKE/SYS path and the +8-cycle compare on other V2 statements do not show in these benchmarks);
+within 0.1%, and identical after the review's removal of the check (B4's POKE/SYS path and the +8-cycle compare on other V2 statements do not show in these benchmarks);
 variables after each run as in TSB Neo on all 7 [Certain, VICE].
 
 ## Matrix
 
-`tests/matrix.sh gate` on all 8 machines (PAL/NTSC x KERNAL stock/JiffyDOS x 1541 DOS stock/JiffyDOS):
+One clean `tests/matrix.sh gate` per CRT after the review, all suites in the same run, on all 8 machines
+(PAL/NTSC x KERNAL stock/JiffyDOS x 1541 DOS stock/JiffyDOS); `make test` green before it:
 
 | CRT | demos | commands | core21 | Ultra tests (u38_spike, u38_ultra_ram, u38_b4, u38_hwtest) |
 |---|---|---|---|---|
-| build/u38_spike.crt (TSB Ultra) | 44/44 on 6 machines; 43/44 + 1 known on pal-jiffy-stock and pal-jiffy-jiffy | 22/22 on all 8 | PASS on all 8 | PASS on all 8 |
+| build/u38_spike.crt (TSB Ultra) | 26/26 on 6 machines; 25/26 + 1 known on ntsc-jiffy-stock and pal-jiffy-jiffy; 18 needs TSB Neo (skipped) on each | 22/22 on all 8 | PASS on all 8 | PASS on all 8 |
 | build/TSBneo.crt (released TSB Neo) | 44/44 on 4; 43/44 + 1 known on the 4 JiffyDOS-KERNAL machines | 22/22 on 4; 20/22 + 2 known on the 4 JiffyDOS-KERNAL machines | PASS on all 8 | PASS on all 8 |
 
-Known differences, all from before B4: show_drives (ST=-128 bus timing under the JiffyDOS KERNAL, both CRTs) and,
-on TSB Neo only, MERGE without a device number under the JiffyDOS KERNAL (D-2.0a, fixed in Ultra) [Certain, VICE].
+Known differences, all from before B4: show_drives (ST=-128 bus timing under the JiffyDOS KERNAL, both CRTs; which
+machines hit it varies from run to run) and, on TSB Neo only, MERGE without a device number under the JiffyDOS KERNAL
+(D-2.0a, fixed in Ultra) [Certain, VICE].
 
-The first gate run failed the Ultra tests on all 8 machines in one place: tests/u38/strings.bas (B2's string test)
-got the Neo-only warning for its literal 32768 (see the false-positive note in B4.4). After changing the test,
-`tests/matrix.sh spike38` passed on all 8 machines. The Ultra tests do not depend on the CRT given to the gate, so
-this rerun covers both gates. Logs: build/matrix_gate_b4_ultra.txt, build/matrix_gate_b4_neo.txt,
-build/matrix_spike38_b4.txt.
+u38_b4 on all 8 machines includes the review's LOAD case: LOAD"b4mc",8,1 to $A000 then SYS 40960 runs without error
+(LOAD's reservation from the end address, stock and JiffyDOS KERNAL and 1541), POKE beyond it gives error 46, D!POKE
+40959 beyond a reservation gives error 46, and the former Neo-only programs RUN in Ultra without a warning.
+Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt, build/matrix_gate_b4r_neo.txt.
 
 ## Open items and risks
 
@@ -264,17 +311,21 @@ build/matrix_spike38_b4.txt.
 3. LOAD of a ,1 file opens it twice (start address first, file 127 reserved for that; an open file 127 of the program
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
 4. Old NTSC split screen not clean in Ultra or Neo (needs the raster probe, once Fafa's machine is known).
-5. Always-visible RAM: 56 bytes free; bank 8: 348 bytes free (the next B4-type code goes to bank 9 or 2).
-6. The detector's false-negative risk (above).
-7. D!POKE checks only its first byte (a D!POKE at $9FFF writes $A000 unchecked).
-8. Rule 1 flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56: a likely false
-   positive in Ultra-native programs (bit masks, `>=32768` tests). Exempting it changes nothing on the demo disk;
-   decision for Fafa.
+5. Always-visible RAM: 57 bytes free; bank 8: 3,969 bytes free (production build).
+6. The Neo-only check is pending (future release). When it comes back: its false-negative risk (above), and rule 1
+   flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56 — strings.bas's `b>=32768`
+   got the warning at the first B4 gate; exempting it changes nothing on the demo disk.
+7. LOAD / NEW / SYS: NEW ends LOAD's reservation (question above).
+8. LOAD's reservation: a file ending above $C000 (start unknown) reserves nothing.
+9. Ultra memory phase: a BASIC-ROM call helper for machine code in Ultra memory, RAM budget permitting (decision 3 of
+   30 Nov).
 
 ## Reproduce
 
     make build && make test                       # incl. tests/u38_b4.py protect, the hardware-disk build check
     make test-u38                                 # B4 tests PAL/NTSC, split screen, hardware test
-    python3 tools/demo_capture.py check --crt build/u38_spike.crt -j 8    # all 44 demo scenarios from Ultra
+    python3 tools/demo_capture.py check --crt build/u38_spike.crt -j 8    # demo scenarios from Ultra (Neo set: SKIP)
+    U38_NEOCHECK=1 make -B build                  # the pending Neo-only check (then U38_NEOCHECK=1 for the tests)
+    python3 tools/u38free.py build/u38/fl         # free bytes per flash bank and in always-visible RAM
     tests/matrix.sh gate build/u38_spike.crt      # full suites + Ultra tests on all 8 machines
     make bench-ultra                              # D4

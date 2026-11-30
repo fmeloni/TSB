@@ -9,6 +9,7 @@
 80 mem reserve 0:sys 40976
 90 x=mempeek(41019)
 95 d!poke 41020,1
+96 d!poke 40959,1
 100 poke 56,128:clr:poke 32768,9:print "ram8000";peek(32768)
 110 print "rom";peek(40960)
 120 end

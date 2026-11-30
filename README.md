@@ -27,3 +27,11 @@ Arndt Dettke
 [tsbcrt]: https://www.godot64.de/german/downloads.htm#tsb "remove '.bin' in the names for use!"
 [SB Docs]: https://www.c64-wiki.de/wiki/Simons_Basic
 [TSB Docs]: https://www.c64-wiki.de/wiki/TSB
+
+---
+## TSB Ultra (branch tsb-ultra): test corpus
+
+The TSB Ultra tests expect the TSB Neo 2.60.228 demo disk at `corpus/tsbneo_260228.d64`. It is `tsbneo.d64` from
+the TSB download linked above ([tsb.zip][TSB], file dated 2026-02-28; SHA-1
+`664c29d44e5c2f86ed183b77b2b399335d7c694b`), renamed. Disk images and ROMs under `corpus/` are never committed
+(`.gitignore`). TSB Ultra notes for users: [additions/ultra38/user-notes.md](additions/ultra38/user-notes.md).

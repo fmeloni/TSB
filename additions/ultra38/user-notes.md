@@ -1,0 +1,38 @@
+# TSB Ultra — notes for users (draft; the user manual follows in B5)
+
+TSB Ultra is Tuned Simons' BASIC (TSB Neo 2.60.228) on an EasyFlash cartridge, with the C64's own BASIC layout:
+**38,911 bytes for your BASIC program plus 8K of Ultra memory** ($A000-$BFFF).
+
+## Memory map
+
+| Range | In TSB Ultra |
+|---|---|
+| $0801-$9FFF | BASIC program, variables, strings (38,911 bytes, as on a stock C64) |
+| $A000-$BFFF | **Ultra memory**: RAM under the BASIC ROM (8192 bytes). Today: machine code you reserve; later: `&` variables |
+| $C000-$CFFF | TSB's data and buffers at TSB Neo's addresses (as in TSB Neo) |
+| $DF20-$DFFF | TSB Ultra's switching core (EasyFlash RAM); $DF00-$DF1F stays free for an REU on Ultimate hardware |
+| $FF40-$FFFF | TSB Ultra's core under the KERNAL: keep programs out of it |
+
+## Ultra memory
+
+- `MEM RESERVE n` reserves the first n bytes of $A000-$BFFF (0-8192) for machine code; `MEM RESERVE 0` ends it,
+  as do NEW and a reset. (Provisional keyword: the final one comes with the Ultra memory feature.)
+- `LOAD"name",8,1` of a file that ends inside $A001-$C000 reserves $A000 up to its end automatically. A file that
+  ends above $C000 reserves nothing (the C64 does not keep the start address of a load): use `MEM RESERVE`.
+- `POKE`, `SYS`, `MEMPEEK` and `D!POKE` (both of its bytes) in $A000-$BFFF outside the reserved part stop with
+  **?ILLEGAL ULTRA ACCESS ERROR** (error number 46, for `ON ERROR` / `ERRN`). `PEEK` is not checked: it reads the
+  BASIC ROM there, as on a stock C64 (use `MEMPEEK` for the RAM). Machine code is not checked.
+- `SYS` into the reserved part runs the RAM there with $01 = $36: the BASIC ROM is switched out. **Machine code in
+  Ultra memory can call the KERNAL, but not BASIC ROM routines** ($A000-$BFFF is RAM while it runs).
+- As on a stock C64, a `LOAD"name",8,1` typed in direct mode leaves BASIC's variable pointer at the file's end:
+  string expressions then give ?OUT OF MEMORY until NEW. Note that NEW also ends the reservation.
+
+## Programs written for TSB Neo
+
+Programs written for TSB Neo that use its internal addresses need TSB Neo: type **GO NEO**, then load them again.
+(`GO 64` gives a stock C64; the reset button returns to TSB Ultra.)
+
+## REU
+
+A real EasyFlash and an REU cannot be used together (both answer at $DF00-$DFFF). On the Ultimate family use the
+"REU-aware" CRT (build/u38_reu.crt, EasyFlash subtype 1).
