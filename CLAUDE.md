@@ -120,6 +120,9 @@ is used; the Classic Simons slot is dropped.
   sample of B3 commands, every B4 feature testable from BASIC), also run by the VICE harness on all 8 machines with
   its output as a golden; no ROM bytes on the disk. Then D4 benchmarks (gate), matrix gate on the Ultra CRT and on
   Neo's CRT, reports/B4-ultra-features.md, commit, push to the fork, STOP.
+- B4 (reports/B4-ultra-features.md): build/u38_spike.crt = TSB Ultra with GO, the Neo-only check at RUN/LOAD, the switch
+  to TSB Neo keeping the program, Ultra memory protection; build/u38_reu.crt = the same as REU-aware CRT (subtype 1).
+  Detector split 15 Neo-only / 24 Ultra (tests/detector/expected_ultra.json). Status and results in the report.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
@@ -284,8 +287,22 @@ the cartridge ships as TSB Neo + GO 64 only.
   the launcher restores the REU's power-on values after copying the core. An interrupt with $01 bit 0 clear may come
   from user code at $A000 with the cartridge off: `cartst` checks the signature $A5 $5C at $B800 (common block).
   Ultra CRTs: the harness applies Neo's start state ("Neo look"); intended per-checkpoint differences are a
-  scenario's `intended` list (goldens in tests/golden/ultra/; optional video/kernal/dos keys as on `known`); tests/matrix.sh runs only the Ultra demo set on them.
+  scenario's `intended` list (goldens in tests/golden/ultra/; optional video/kernal/dos keys as on `known`; `either` for timing-dependent results); since B4 tests/matrix.sh
+  runs the whole demo suite on them (Neo-set programs after the warning's Y).
   `make bench-ultra` = the D4 table; tests/u38_ultra_ram.py = decision 6's $A000 test.
+- Ultra facts (B4, VICE): RAM core at $DF20-$DFFF (run-time bytes at REU mirror offsets $0B-$1F: core_bank $DF2B,
+  t_a, t_p, jv; tools/u38crt.py refuses a core byte that would start an REU DMA). Parts of the flash build may have
+  several address ranges (SCRSV/SCRLD: byte loops RAM part S, parameter code in bank 4). B4 code in bank 8
+  (additions/ultra38/b4.a): start-up screen, GO table, detector (bitmaps from tools/neolabels.py), warning, switch,
+  MEM RESERVE n (provisional reserve command; final keyword open), LOAD checks. ROML bank 4 = the v0.1 launcher with
+  NEO_KEEP (switch keeping the program: record in EasyFlash RAM $DF3A-$DF3F, relink at $033C). TSB Neo's PRINT USING
+  rounding reads leftover bytes at $0100 (FOUT buffer): the v0.1 copy loop must stay byte-identical there. TSB's
+  RESUME NEXT goes on at the next line, not the next statement. JiffyDOS's fast LOAD does not call ISTOP ($0328); the
+  start address of a ,1 file is read with OPEN 127 first. Error 46 = ?ILLEGAL ULTRA ACCESS ERROR (TSB prints its
+  errors with two spaces before ERROR, as TSB Neo). TSB.HSG NTSC split: ldx #$1c at $79AF (D-2.0b); old NTSC
+  (6567R56A) not clean with either value. The harness answers Ultra's Neo-only warning with Y (tools/demo_capture.py)
+  and checks it against tests/detector/expected_ultra.json; tests/u38_b4.py, tests/u38_hsg_split.py,
+  tests/u38_hwtest.py (tests/hw/ultra-hwtest.d64, goldens tests/golden/hwtest/<machine>.txt).
 - ACME is needed for `make build` (`brew install acme`, or tools/setup-linux.sh on Linux).
 
 ## Rules

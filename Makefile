@@ -78,6 +78,7 @@ test: build
 	python3 tests/u38_spike.py --quick --video ntsc
 	python3 tests/u38_ultra_ram.py --video pal
 	python3 tests/u38_b4.py protect
+	python3 tests/hw/build.py --check
 
 # Phase B2.2: the full Ultra flash spike tests (start-up screen, GO, subset scenarios byte-identical to TSB Neo,
 # interrupt stress, memory to $9FFF, strings in $8000-$9FFF) on PAL and NTSC, ~8 min. All 8 machines:
@@ -89,6 +90,8 @@ test-u38: build
 	python3 tests/u38_ultra_ram.py --video ntsc
 	python3 tests/u38_b4.py --video pal
 	python3 tests/u38_b4.py --video ntsc
+	python3 tests/u38_hwtest.py --video pal
+	python3 tests/u38_hwtest.py --video ntsc
 	python3 tests/u38_hsg_split.py --video pal
 	python3 tests/u38_hsg_split.py --video ntsc
 	python3 tests/u38_hsg_split.py --crt $(TSB_CRT) --video pal

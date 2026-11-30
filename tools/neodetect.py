@@ -368,6 +368,7 @@ def load_ultra(f, reserved=False, reserve_cmd=False):
     import neolabels
     neo8, code8, pab = neolabels.sets()
     a = f[0] | f[1] << 8; d = f[2:]; hits = []
+    if a == 0x0801: return hits          # a BASIC program loaded with ,1 (the ROM skips it too)
     if a in neo8: hits.append(("start", a))
     if a in pab and not reserved and not reserve_cmd: hits.append(("start-AB", a))
     for i in range(len(d) - 2):

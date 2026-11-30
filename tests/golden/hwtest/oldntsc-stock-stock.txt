@@ -1,0 +1,18 @@
+tsb ultra hardware test 1.0
+video ntsc, 262 lines, 6567r56a
+kernal stock
+pass basic bytes free 38911
+pass start-up screen
+pass ultra memory 8192 bytes
+pass sys into ultra memory
+pass ?illegal ultra access error
+pass peek reads the basic rom
+pass ram under the kernal
+pass tsb functions
+pass tsb structures
+pass d!poke, d!peek, mempeek
+pass hires plot and test
+summary: 11 pass 0 fail
+all checks passed
+
+ready.

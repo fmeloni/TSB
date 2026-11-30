@@ -46,6 +46,13 @@ runs a program and prints the screen; `hang38.py` samples where a hung program i
 <builddir> <bank> <$addr>` maps a flash address to its source line; `ovrefs.py <prg>` lists an overlay's or
 extension's references into TSB Neo's code; `dis65.py <prg> <$from> <$to>` is a tiny disassembler.
 
+Phase B4 (TSB Ultra features, reports/B4-ultra-features.md): `neodetect.py --target ultra` is the model of Ultra's
+Neo-only check (the same byte walk as the 6502 code in additions/ultra38/b4.a; `neolabels.py` holds TSB Neo's addresses
+for both); `u38crt.py --subtype 1` writes the REU-aware CRT; `demo_capture.py` answers Ultra's Neo-only warning with Y
+and follows the run into TSB Neo. Tests: tests/u38_b4.py (detector cases on the 6502, protection, switch, LOAD
+warning), tests/u38_hsg_split.py (split-screen picture, PAL/NTSC), tests/u38_hwtest.py with tests/hw/build.py (the
+real-hardware test disk tests/hw/ultra-hwtest.d64).
+
 C64 ROMs are not in this repo. Set `VICE_DATA` to a folder with `C64/` and `DRIVES/`
 holding the ROM files from a VICE install (for example `share/vice` of VICE 3.10).
 

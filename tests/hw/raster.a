@@ -1,0 +1,17 @@
+; B4.6 hardware test (tests/hw/ultra-hwtest.bas): the highest raster line, at $033C (SYS 828). With IRQs off it
+; waits for a line >= 256 ($D011 bit 7) and keeps the highest $D012 seen until line 0: $FB = highest line - 256.
+; PAL 6569: 55 (312 lines), NTSC 6567R8: 6 (263), old NTSC 6567R56A: 5 (262).
+	* = $033c
+	sei
+	lda #0
+	sta $fb
+-	bit $d011
+	bpl -
+--	lda $d012
+	cmp $fb
+	bcc +
+	sta $fb
++	bit $d011
+	bmi --
+	cli
+	rts

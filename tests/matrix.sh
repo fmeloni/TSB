@@ -62,7 +62,8 @@ spike38() {  # spike38 <machine>: tests/u38_spike.py
   if [[ $m == *jiffy* ]] && [ ! -f "${JIFFY_KERNAL:-corpus/roms/JiffyDOS_C64/JiffyDOS_C64_6.01.bin}" ]; then return; fi
   { python3 tests/u38_spike.py --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_ultra_ram.py --video $video --kernal $kernal --dos $dos &&
-    python3 tests/u38_b4.py -j $J --video $video --kernal $kernal --dos $dos; } > "$log" 2>&1; local rc=$?
+    python3 tests/u38_b4.py -j $J --video $video --kernal $kernal --dos $dos &&
+    python3 tests/u38_hwtest.py --video $video --kernal $kernal --dos $dos; } > "$log" 2>&1; local rc=$?
   summary+=$(printf "\n%-18s %-9s %s" "$m" u38_spike "$(grep -E '^(PASS|FAIL)' "$log" | tr '\n' ' ')")
   [ $rc = 0 ] || { fails=$((fails + 1)); grep FAIL "$log" | sed "s/^/    $m: /"; }
 }
