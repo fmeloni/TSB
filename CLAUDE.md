@@ -84,6 +84,42 @@ is used; the Classic Simons slot is dropped.
   screen intended), Ultra demo set 26/29 scenarios; DIRSELECT, EXTINSTALLER, SOUND2 use Neo's code/table at $8xxx
   (Neo-only, B4.4 rules proposed in the report). D4 met: median +4.5% / worst +11.4% (PAL), +4.4% / +11.3% (NTSC).
   Matrix gate PASS on all 8 machines. Open: REU + EasyFlash RAM bus conflict on real hardware, D-2.0b, bank 1 and always-visible RAM full.
+- **B3 accepted (Fafa, 29 Nov)**, incl. check_detect_sprites' timing difference (stock KERNAL/DOS only) as intended.
+- **Decisions for B4 (Fafa, 29 Nov):**
+  1. REU: a real EasyFlash and an REU cannot be used together (both answer in $DF00-$DFFF): documented hardware
+     limit. For the Ultimate family (Ultimate-II+, Ultimate 64, C64 Ultimate) keep **$DF00-$DF1F free** (not only
+     $DF00-$DF0A; move the 21 core bytes) and also build an **"REU-aware EasyFlash" CRT variant** (CRT type 32,
+     subtype 1 = "$DF00-$DF1F not used", per the 1541 Ultimate docs). VICE test: EasyFlash + REU with the REU-aware
+     build, IMG VIEWER and WRITEIMAGES2REU in Ultra. Real Ultimate hardware: pending.
+  2. RAM: move SCRSV/SCRLD's parameter code to flash, keep only its copy loop in RAM; the 21 bytes of point 1 come
+     from there. Bank 1 is nearly full: B4's new code (GO table, detector, Neo switch, Ultra memory protection) goes
+     in other banks.
+  3. B4.4 detector + Ultra memory protection.
+     a) Neo-only check at RUN and LOAD"x",8,1 (offers the switch to Neo): N1-N4/N6 and LOAD,8,1 in $8000-$BFFF
+        narrowed to Neo's actual addresses (corpus patch points, entry points, tables); rule 2 = a loaded file whose
+        code JSRs/JMPs into Neo code labels in $8000-$9FFF; rule 1 ONLY for $8000-$9FFF (a literal equal to a Neo
+        label there) with the POKE 56 exemption; in $A000-$BFFF flag only the known corpus patch points, and not even
+        those if the program contains the reserve command or a reservation is active; too-large rule as decision 4.
+     b) Run-time protection (new): POKE, SYS, MEMPEEK or LOAD"x",8,1 with an address in $A000-$BFFF outside the
+        reserved part (reserve command, or the automatic reservation made by LOAD"x",8,1) stops with
+        **"?ILLEGAL ULTRA ACCESS ERROR"** (own error number for ON ERROR/ERRN). PEEK not checked (reads the BASIC ROM
+        there); machine code not checked. Measure the cost on POKE/SYS.
+     Must NOT warn/error: LOAD"MC",8,1 to $A000 then SYS 40960 or SYS 40976 ($A010 = Neo label mvit0); reserve 2048
+     then POKE/MEMPEEK 41019; data at $8000-$9FFF after POKE 56. Must error: POKE 41019,1 with no reservation; SYS
+     40976 with no reservation and nothing loaded there. All are test cases. Report the final split (expected
+     15 Neo-only / 24 Ultra) with the reason per program. The reserve command belongs to the Ultra memory feature
+     (after B4); B4 does the reservation state, LOAD's automatic reservation and the check, plus a minimal reserve
+     command if the tests need it (final keyword after the tokenizer-collision check).
+  4. D-2.0b: implement the TSB.HSG NTSC split-screen correction in Ultra (patch point $79AE; Neo unchanged), with a
+     picture-based check on PAL and NTSC.
+  B4 tasks: B4.1 boot/start-up screen (3 rows + colours vs golden); B4.2 GO table (GO 64, GO NEO, GO TO unaffected);
+  B4.3 switch to Neo keeping the program (Y), RUN it in Neo; B4.4 as above; B4.5 all 39 demos from Ultra (24 direct
+  with Neo's goldens, 15 after the automatic switch to Neo) + full command suite; B4.6 tests/hw/ultra-hwtest.d64, a
+  self-checking BASIC program for real hardware (one PASS/FAIL line per check + summary; machine identification
+  first: PAL/NTSC from $02A6, highest raster line for the 6567R56A, stock/JiffyDOS KERNAL; checks 38911/8192, a
+  sample of B3 commands, every B4 feature testable from BASIC), also run by the VICE harness on all 8 machines with
+  its output as a golden; no ROM bytes on the disk. Then D4 benchmarks (gate), matrix gate on the Ultra CRT and on
+  Neo's CRT, reports/B4-ultra-features.md, commit, push to the fork, STOP.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
