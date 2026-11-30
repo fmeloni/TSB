@@ -64,7 +64,7 @@ is used; the Classic Simons slot is dropped.
      "& variables" (A&, A%&, A$&, arrays A&(n)) stored through TSB's statement/operand hooks without patching BASIC
      ('@' is unusable: TSB's tokenizer takes it as DESIGN; '!' clashes with X!/D!); an optional machine-code reserve
      command (RESERVEMEM n or a name passing the tokenizer check: first n bytes from $A000, clears & variables, lasts
-     until NEW/reset/next reserve, 0 releases); LOAD"x",8,1 into $A000-$BFFF moves the reserve boundary or errors if
+     until reset/next reserve, 0 releases; NEW keeps it: decision of 30 Nov below); LOAD"x",8,1 into $A000-$BFFF moves the reserve boundary or errors if
      & variables are there; "?OUT OF ULTRA MEMORY ERROR" with its own error number (ON ERROR/ERRN); a FRE form for free
      Ultra memory. First version: assignment, expressions, arrays, cleared by CLR/RUN/NEW; INPUT/READ/GET into
      & variables later; FOR variables and DEF FN parameters not supported (clear error). **B3 reserves about 64 bytes
@@ -145,6 +145,10 @@ is used; the Classic Simons slot is dropped.
      them again."
   Tests: the 24 Ultra programs run in Ultra against TSB Neo's goldens; the 15 Neo-set programs run on TSB Neo only
   (SKIP "needs TSB Neo" on Ultra CRTs, tools/demo_capture.py). tests/u38/strings.bas keeps b>=32768.
+  **Decision (Fafa, 30 Nov, after the gate): NEW keeps the Ultra memory reservation** (from MEM RESERVE or from
+  LOAD"x",8,1); only MEM RESERVE 0 or a reset ends it; RUN, CLR and loading a BASIC program keep it too. LOAD only grows
+  it (a file ending lower leaves it). Replaces "until NEW" in decision 8 of 29 Nov. Without U38_NEOCHECK there is no
+  ipr3 (RUN/NEW/CLR) hook at all.
   Gate after the review (30 Nov): matrix gate PASS on all 8 for both CRTs (Ultra: 26/26 demos + 18 needs TSB Neo,
   commands 22/22), D4 unchanged (+4.5% / +11.4% PAL). Freed by the removal: 3616 bytes in bank 8, 10 in always-visible RAM.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for

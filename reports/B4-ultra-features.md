@@ -38,10 +38,26 @@ yet (decision 12).
   directory got the default build's $C000 RAM image (the flag-on CRT booted with "0 ULTRA MEMORY BYTES FREE").
   tools/u38crt.py now assembles it in the build directory; the default CRT is unchanged apart from the header name above.
 - A direct-mode `LOAD"x",8,1` leaves VARTAB at the load's end on a stock C64, on TSB Neo and on Ultra, so string
-  expressions give ?OUT OF MEMORY until NEW; plain SYS/POKE work. **Question for Fafa:** the usual
-  `LOAD"MC",8,1` / `NEW` / `SYS 40960` gives ?ILLEGAL ULTRA ACCESS ERROR in Ultra, because NEW ends the reservation
-  (decision 8). Proposal: NEW keeps a reservation made by LOAD (only MEM RESERVE 0 and a reset end it) [Certain for
-  the behaviour; the proposal is my suggestion].
+  expressions give ?OUT OF MEMORY until NEW; plain SYS/POKE work. The question this raised (LOAD / NEW / SYS
+  failed because NEW ended the reservation) is settled: see "NEW keeps the reservation" below.
+
+## NEW keeps the reservation (Fafa, 30 Nov, after the gate)
+
+Decision: NEW keeps the Ultra memory reservation, from MEM RESERVE or from LOAD"x",8,1; only MEM RESERVE 0 or a reset
+ends it; RUN, CLR and loading a BASIC program keep it (they already did).
+
+- Change: NEW's reset of the reservation is gone. It was the only job of the hook at bank 1's ipr3 (TSB's
+  RUN/NEW/CLR variable clearing) in the production build, so the hook itself is now built only with U38_NEOCHECK
+  (where it carries the RUN check). Bank 1: 316 → 340 bytes free, bank 8: 3,969 → 3,990 [Certain].
+- LOAD only grows the reservation: lp_resv already compared the new end with the current one (16-bit, store only
+  if not lower). Verified, no fix needed [Certain, VICE].
+- A reset ends it: the launcher copies the $C000 RAM image again, which holds no reservation [Certain, VICE].
+- Tests (tests/u38_b4.py `reserve`, direct mode as typed): LOAD"B4MC",8,1 / SYS 40960; LOAD / NEW / SYS 40960 runs
+  without error; LOAD"B4BIG",8,1 ($A000-$A0FF) then LOAD"B4MC",8,1: POKE 41215 no error, POKE 41216 errors;
+  MEM RESERVE 2048 / NEW / POKE 41019,1 no error; reset / POKE 41019,1 errors. tests/u38/b4prot.bas line 85:
+  MEM RESERVE 2048 / MEM RESERVE 0 / POKE 41019,1 errors (ERRN 46). The hardware test disk is unchanged (1.1): NEW
+  and a reset cannot run inside its program, and its MEM RESERVE 0 case already covers the rest.
+- Gate: `make test` green; `tests/matrix.sh spike38` PASS on all 8 machines (u38_spike, u38_ultra_ram, u38_b4 with the new cases, u38_hwtest 11/11); the flag-on build (build/u38_neocheck.crt) passes protect and reserve too. No full demo gate (no demo depends on NEW and the reservation). Log: build/matrix_spike38_new.txt [Certain, VICE].
 
 ## Summary
 
@@ -311,11 +327,11 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
 3. LOAD of a ,1 file opens it twice (start address first, file 127 reserved for that; an open file 127 of the program
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
 4. Old NTSC split screen not clean in Ultra or Neo (needs the raster probe, once Fafa's machine is known).
-5. Always-visible RAM: 57 bytes free; bank 8: 3,969 bytes free (production build).
+5. Always-visible RAM: 57 bytes free; bank 8: 3,990 bytes free, bank 1: 340 (production build, after NEW's change).
 6. The Neo-only check is pending (future release). When it comes back: its false-negative risk (above), and rule 1
    flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56 — strings.bas's `b>=32768`
    got the warning at the first B4 gate; exempting it changes nothing on the demo disk.
-7. LOAD / NEW / SYS: NEW ends LOAD's reservation (question above).
+7. (Settled 30 Nov: NEW keeps the reservation.)
 8. LOAD's reservation: a file ending above $C000 (start unknown) reserves nothing.
 9. Ultra memory phase: a BASIC-ROM call helper for machine code in Ultra memory, RAM budget permitting (decision 3 of
    30 Nov).

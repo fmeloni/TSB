@@ -15,9 +15,11 @@ TSB Ultra is Tuned Simons' BASIC (TSB Neo 2.60.228) on an EasyFlash cartridge, w
 
 ## Ultra memory
 
-- `MEM RESERVE n` reserves the first n bytes of $A000-$BFFF (0-8192) for machine code; `MEM RESERVE 0` ends it,
-  as do NEW and a reset. (Provisional keyword: the final one comes with the Ultra memory feature.)
-- `LOAD"name",8,1` of a file that ends inside $A001-$C000 reserves $A000 up to its end automatically. A file that
+- `MEM RESERVE n` reserves the first n bytes of $A000-$BFFF (0-8192) for machine code; `MEM RESERVE n` sets the
+  reservation to exactly n bytes; only `MEM RESERVE 0` or a reset ends it. NEW, RUN, CLR and loading a BASIC program
+  keep it. (Provisional keyword: the final one comes with the Ultra memory feature.)
+- `LOAD"name",8,1` of a file that ends inside $A001-$C000 reserves $A000 up to its end automatically. LOAD only
+  grows the reservation: a later file that ends lower leaves it as it is. A file that
   ends above $C000 reserves nothing (the C64 does not keep the start address of a load): use `MEM RESERVE`.
 - `POKE`, `SYS`, `MEMPEEK` and `D!POKE` (both of its bytes) in $A000-$BFFF outside the reserved part stop with
   **?ILLEGAL ULTRA ACCESS ERROR** (error number 46, for `ON ERROR` / `ERRN`). `PEEK` is not checked: it reads the
@@ -25,7 +27,8 @@ TSB Ultra is Tuned Simons' BASIC (TSB Neo 2.60.228) on an EasyFlash cartridge, w
 - `SYS` into the reserved part runs the RAM there with $01 = $36: the BASIC ROM is switched out. **Machine code in
   Ultra memory can call the KERNAL, but not BASIC ROM routines** ($A000-$BFFF is RAM while it runs).
 - As on a stock C64, a `LOAD"name",8,1` typed in direct mode leaves BASIC's variable pointer at the file's end:
-  string expressions then give ?OUT OF MEMORY until NEW. Note that NEW also ends the reservation.
+  string expressions then give ?OUT OF MEMORY until NEW. NEW keeps the reservation, so
+  `LOAD"MC",8,1` / `NEW` / `SYS 40960` works.
 
 ## Programs written for TSB Neo
 

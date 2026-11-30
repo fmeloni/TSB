@@ -9,7 +9,9 @@ check is pending, built only with U38_NEOCHECK=1 -- detect, switch and load need
            ?ILLEGAL ULTRA ACCESS ERROR (ERRN 46) for POKE, SYS, MEMPEEK, D!POKE beyond the reservation (D!POKE 40959:
            its second byte), POKE 56 + $8000 RAM without a warning, PEEK reads the BASIC ROM; also the message itself
   reserve  direct mode: LOAD"B4MC",8,1 (to $A000) then SYS 40960 runs it without an error (LOAD's reservation from
-           the end address), and POKE beyond the loaded part still errors
+           the end address), and POKE beyond the loaded part still errors. Fafa, 30 Nov: NEW keeps the reservation
+           (LOAD / NEW / SYS 40960 runs; MEM RESERVE 2048 / NEW / POKE 41019,1 no error), LOAD only grows it (B4BIG to
+           $A0FF then B4MC: $A0FF still reserved, $A100 not), a reset ends it (POKE 41019,1 errors)
   nocheck  (default build) a Neo-only program RUNs in Ultra without a warning; LOAD"EXT.DIRSELECT",8,1 loads without one
   switch   a Neo-only program: Y -> TSB Neo boots with the program and RUNs it (its code $8000-$BFFF byte-identical to
            the released image afterwards); N -> it runs in Ultra; a Neo-only program over 30,719 bytes: the warning
@@ -77,11 +79,11 @@ def detect(bad, jobs):
 
 
 PROT_WANT = ["mc 42  1", "load res 234", "err 46 line 50", "reserved 7", "dpoke 3  2", "err 46 line 80",
-             "err 46 line 90", "err 46 line 95", "err 46 line 96", "ram8000 9", "rom 148"]
+             "err 46 line 85", "err 46 line 90", "err 46 line 95", "err 46 line 96", "ram8000 9", "rom 148"]
 
 
 def mc_disk():
-    """A scratch disk with B4MC (tests/u38/b4mc.a, loads to $A000-$A013)."""
+    """A scratch disk with B4MC (tests/u38/b4mc.a, loads to $A000-$A013) and B4BIG (256 RTS bytes, $A000-$A0FF)."""
     tmp = tempfile.mkdtemp(prefix="u38b4_")
     prg = os.path.join(tmp, "b4mc.prg")
     subprocess.run([os.environ.get("ACME", "acme"), "-f", "cbm", "-o", prg, os.path.join(ROOT, "tests/u38/b4mc.a")],
@@ -89,6 +91,9 @@ def mc_disk():
     d64 = vicemon.blank_d64(os.path.join(tmp, "b4.d64"))
     c1541 = os.path.join(os.path.dirname(vicemon.find_vice()[0]), "c1541")
     subprocess.run([c1541, d64, "-write", prg, "b4mc"], check=True, capture_output=True)
+    big = os.path.join(tmp, "b4big.prg")
+    open(big, "wb").write(bytes([0x00, 0xA0]) + b"\x60" * 256)
+    subprocess.run([c1541, d64, "-write", big, "b4big"], check=True, capture_output=True)
     return d64
 
 
@@ -116,21 +121,37 @@ def protect(bad):
 def reserve(bad):
     """Direct mode, as a user types it (a stock C64 and TSB Neo also leave VARTAB at the load's end after a direct-mode
     LOAD,8,1, so string expressions give ?OUT OF MEMORY until NEW; plain SYS and POKE work)."""
+    def do(v, line, maxf=600):
+        """Clear the screen (the CLR key: no string, so no ?OUT OF MEMORY), type the line, return its result."""
+        v.type("\x93"); v.frames(10)
+        v.type(line + "\r")
+        t = until(v, re.escape(line) + r"[\s\S]*?(ready\.|\?[a-z ]+error)", maxf) or text(v)
+        return t.lower().split(line)[-1]
+    err = lambda r: "?illegal ultra access  error" in r
+    def mc_run(v, tag):
+        v.poke(0x033C, [0], "ram")
+        r = do(v, "sys 40960:rem " + tag)
+        return v.mem(0x033C, 0x033C, "ram")[0] == 42 and "error" not in r
     with vicemon.Vice(crt=CRT, d64=mc_disk()) as v:
         boot(v)
-        v.poke(0x033C, [0], "ram")
-        v.type('load"b4mc",8,1\r')
-        if not until(v, r"loading\s+ready\.", 3000): bad.append("reserve: LOAD did not finish")
-        v.type("sys 40960\r")
-        t1 = until(v, r"sys 40960\s+ready\.|error", 600) or text(v)
-        mc = v.mem(0x033C, 0x033C, "ram")[0]
-        v.type("poke 40980,1\r")
-        t2 = until(v, r"poke 40980,1\s+\?[a-z ]+error", 600) or text(v)
-    if mc != 42 or "error" in t1.lower().split("sys 40960")[-1]:
-        bad.append("reserve: SYS 40960 after LOAD\"B4MC\",8,1 did not run the code ($033C = %d)" % mc)
-    if "?illegal ultra access  error" not in t2.lower(): bad.append("reserve: POKE 40980 beyond the loaded part did not error")
-    print("  reserve: direct-mode LOAD\"B4MC\",8,1 + SYS 40960 runs it; POKE 40980 (beyond the load) errors" if not
-          [b for b in bad if b.startswith("reserve")] else "  reserve: FAIL")
+        if "error" in do(v, 'load"b4mc",8,1', 3000): bad.append("reserve: LOAD did not finish")
+        if not mc_run(v, "1"): bad.append("reserve: SYS 40960 after LOAD\"B4MC\",8,1 did not run the code")
+        if not err(do(v, "poke 40980,1")): bad.append("reserve: POKE 40980 beyond the loaded part did not error")
+        do(v, "new")                                             # NEW keeps LOAD's reservation
+        if not mc_run(v, "2"): bad.append("reserve: LOAD / NEW / SYS 40960 did not run the code without an error")
+        do(v, 'load"b4big",8,1', 3000)                          # larger, then smaller: keeps the larger end
+        do(v, 'load"b4mc",8,1:rem 2', 3000)
+        do(v, "new:rem 2")
+        if err(do(v, "poke 41215,1")): bad.append("reserve: a smaller LOAD after a larger one shrank the reservation")
+        if not err(do(v, "poke 41216,1")): bad.append("reserve: POKE 41216 beyond the larger LOAD did not error")
+        do(v, "mem reserve 2048")                                # MEM RESERVE / NEW keeps it
+        do(v, "new:rem 3")
+        if err(do(v, "poke 41019,1")): bad.append("reserve: MEM RESERVE 2048 / NEW / POKE 41019,1 gave an error")
+        v.reset()                                                # a reset ends it
+        boot(v)
+        if not err(do(v, "poke 41019,1:rem 4")): bad.append("reserve: POKE 41019,1 after a reset did not error")
+    print("  reserve: LOAD / SYS; LOAD / NEW / SYS; larger then smaller LOAD keeps the larger end; MEM RESERVE / NEW "
+          "keeps it; reset ends it" if not [b for b in bad if b.startswith("reserve")] else "  reserve: FAIL")
 
 
 def nocheck(bad):

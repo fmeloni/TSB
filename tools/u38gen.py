@@ -1099,9 +1099,10 @@ class FlashGen(Gen):
         txt = "\n".join(outl)
         txt = re.sub(r"(\nipr4\s+jsr chrgot[^\n]*\n\s*jmp )rx_a7e7__A", r"\1u38_ipr4__A\t; u38: GO / POKE / SYS", txt)
         assert "u38_ipr4__A" in txt
-        txt, k_ = re.subn(r"\nipr3\tsty doindex", "\nipr3\tjsr u38_runchk__A\t; u38 (B4): RUN: Neo-only check; NEW: reservation off\n"
-                          "\tsty doindex", txt)
-        assert k_ == 1
+        if NEOCHECK:          # NEW/RUN/CLR keep the reservation (Fafa, 30 Nov): the hook is only the RUN check
+            txt, k_ = re.subn(r"\nipr3\tsty doindex", "\nipr3\tjsr u38_runchk__A\t; u38 (B4): RUN: Neo-only check\n"
+                              "\tsty doindex", txt)
+            assert k_ == 1
         refs["A"].add("rx_a7e7")
         txt = txt.replace("\tldy #$80\n\tjsr $fd8c", "\tldy #$a0\t; Ultra: MEMSIZ $A000\n\tjsr $fd8c")
         assert "ldy #$a0" in txt
@@ -1572,7 +1573,9 @@ ui_poke	plp
 ui_sys	plp
 	+RX f_sys
 u38_banner__A	+FJ u38_banner, U38_B4_BANK
+!ifdef U38_NEOCHECK {
 u38_runchk__A	+FC u38_runchk, U38_B4_BANK, 1
+}
 """
 
 

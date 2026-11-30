@@ -7,6 +7,7 @@
 60 mem reserve 2048:poke 41019,7:print "reserved";mempeek(41019)
 70 d!poke 41020,515:print "dpoke";mempeek(41020);mempeek(41021)
 80 mem reserve 0:sys 40976
+85 poke 41019,1
 90 x=mempeek(41019)
 95 d!poke 41020,1
 96 d!poke 40959,1

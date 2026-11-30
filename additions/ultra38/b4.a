@@ -193,20 +193,12 @@ u38_toneo
 	jmp neo_reset
 }	; U38_NEOCHECK
 
+!ifdef U38_NEOCHECK {
 ; =============================================================================
-; RUN and NEW (bank 1's ipr3, A = token, Y = 0): RUN -> the Neo-only check; NEW ends the reservation (decision 8).
+; RUN (bank 1's ipr3, A = token, Y = 0): the Neo-only check. NEW, RUN and CLR keep the Ultra memory reservation
+; (Fafa, 30 Nov: only MEM RESERVE 0 or a reset ends it), so without U38_NEOCHECK there is no ipr3 hook at all.
 ; Returns A = token, Y = 0, Z set (ipr3 goes on with "beq ipr4").
 u38_runchk
-	cmp #$a2
-	bne +
-	lda #$00		; NEW: no reservation
-	sta u38_umem_lo
-	lda #$a0
-	sta u38_umem_lo+1
-	lda #$a2
-	bne rk_x
-+
-!ifdef U38_NEOCHECK {
 	cmp #$8a
 	bne rk_x
 	jsr u38_detect
@@ -214,9 +206,9 @@ u38_runchk
 	ldx #1			; RUN: after the switch, RUN it in TSB Neo
 	jsr u38_warn
 rk_run	lda #$8a
-}
 rk_x	ldy #0
 	rts
+}
 
 !ifdef U38_NEOCHECK {
 ; =============================================================================
