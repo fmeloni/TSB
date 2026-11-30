@@ -37,7 +37,8 @@ $(BUILD)/spike21.crt: additions/ultra/spike21.a additions/ultra/core.a tools/mkc
 	python3 tools/mkcrt.py easyflash16 $@ "TSB ULTRA CORE SPIKE 2.1" $(BUILD)/spike21.bin
 
 # Phase B2.1: speed spike. TSB Neo in RAM with every crossing routed through the Ultra stubs (tools/u38gen.py).
-U38GEN := tools/u38gen.py tools/neoinventory.py tools/neoprofile.py additions/ultra38/core38.a TSBneo/tsbneo.a
+U38GEN := tools/u38gen.py tools/neoinventory.py tools/neoprofile.py tools/neolabels.py additions/ultra38/core38.a \
+          additions/ultra38/b4.a TSBneo/tsbneo.a
 $(BUILD)/u38/b21/img.bin: $(U38GEN)
 	python3 tools/u38gen.py b21 $(BUILD)/u38/b21 > /dev/null
 	cd $(BUILD)/u38/b21 && $(ACME) -f plain -o img.bin -l img.lbl -r img.rep u38_b21.a
@@ -53,7 +54,7 @@ $(BUILD)/u38/fl/img.bin: $(U38GEN)
 	python3 tools/u38gen.py flash $(BUILD)/u38/fl > /dev/null
 	cd $(BUILD)/u38/fl && $(ACME) -f plain -o img.bin -l img.lbl -r img.rep u38_flash.a
 $(BUILD)/u38_spike.crt: $(BUILD)/u38/fl/img.bin additions/ultra38/u38_launcher.a additions/ultra38/ef_boot38.a \
-                        $(BUILD)/TSBUltra.crt tools/u38crt.py tools/mkcrt.py
+                        additions/easyflash/ef_launcher.a $(BUILD)/TSBUltra.crt tools/u38crt.py tools/mkcrt.py
 	python3 tools/u38crt.py $(BUILD)/u38/fl $@
 # B4 decision 1: the same TSB Ultra as an "REU-aware EasyFlash" CRT (header subtype 1, $DF00-$DF1F not used) for the
 # Ultimate family with its REU on; a real EasyFlash and an REU cannot be used together (both answer in $DF00-$DFFF).
@@ -76,6 +77,7 @@ test: build
 	python3 tests/u38_spike.py --quick --video pal
 	python3 tests/u38_spike.py --quick --video ntsc
 	python3 tests/u38_ultra_ram.py --video pal
+	python3 tests/u38_b4.py protect
 
 # Phase B2.2: the full Ultra flash spike tests (start-up screen, GO, subset scenarios byte-identical to TSB Neo,
 # interrupt stress, memory to $9FFF, strings in $8000-$9FFF) on PAL and NTSC, ~8 min. All 8 machines:
@@ -85,6 +87,8 @@ test-u38: build
 	python3 tests/u38_spike.py --video ntsc
 	python3 tests/u38_ultra_ram.py --video pal
 	python3 tests/u38_ultra_ram.py --video ntsc
+	python3 tests/u38_b4.py --video pal
+	python3 tests/u38_b4.py --video ntsc
 	python3 tests/u38_hsg_split.py --video pal
 	python3 tests/u38_hsg_split.py --video ntsc
 	python3 tests/u38_hsg_split.py --crt $(TSB_CRT) --video pal

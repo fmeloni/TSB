@@ -630,6 +630,7 @@ def part_keys():
 
 
 COMMON_AT = 0xB800
+U38_B4_BANK = 8          # phase B4's code (additions/ultra38/b4.a) goes into this bank (bank 1 is nearly full)
 # RAM helpers in Neo's unused gap $C3E8-$C3FF (24 bytes): BASIC-ROM reads and newopen (called in BASIC state)
 GAP_HELPERS = """rd_a326	lda $a326,x
 	rts
@@ -785,6 +786,37 @@ class FlashGen(Gen):
         mg = [i for i in self.ins if L["befmerge"] <= i["addr"] < L["befmerge"] + 12 and i["mn"] == "jsr"
               and i["opnd"] == "merge1"][0]
         lines[mg["line"] - 1] += "\n\tlda #0\t\t; u38 (D-2.0a): secondary address 0, MERGE always appends\n\tsta $b9"
+        # --- B4 hooks: the code is in bank U38_B4_BANK (additions/ultra38/b4.a), the RAM part in c7.a ------------
+        self.b4extra = collections.defaultdict(list)
+        pm, ps = part_of(L["befmem"]), part_of(L["sysload"])
+        # MEM RESERVE n (provisional): MEM followed by " " or "R" goes to bank 8 (TSB Neo's MEM otherwise)
+        n_ = ln_of("befmem")
+        assert re.match(r"^\s*lda \(progz\),y", lines[n_]) and re.match(r"^\s*bpl memnrml", lines[n_ + 1])
+        lines[n_] += ("\n\tcmp #$20\t\t; u38 (B4): MEM RESERVE n\n\tbeq u38_mresj\n\tcmp #$52\n\tbne u38_mresn\n"
+                      "u38_mresj\tjmp u38_fjmres__%s\nu38_mresn\tlda (progz),y" % pm)
+        self.b4extra[pm].append("u38_fjmres__%s\t+FJ u38_memres, U38_B4_BANK" % pm)
+        # LOAD: the start address read first (secondary address 1), the KERNAL's LOAD as a call, then the checks
+        n_ = ln_of("sysload")
+        assert re.match(r"^\s*sty \$ba", lines[n_])
+        lines[n_] += "\n\tlda #0\t\t; u38 (B4): TSB's LOAD name,dev,sa,addr?\n\tsta u38_ldaddr"
+        while not re.match(r"^\s*jsr bloadadr", lines[n_]): n_ += 1
+        lines[n_] += "\n\tinc u38_ldaddr"
+        while not re.search(r"\bjmp \$f4a5\b|\bjmp rx_f4a5\b", lines[n_]): n_ += 1
+        lines[n_] = ("\tjsr u38_fcldpre__%s\t; u38 (B4): start address of a ,1 file\n\tjsr u38_rcload__%s\t; the KERNAL's LOAD\n"
+                     "\tjmp u38_fjldpost__%s\t; reservation, Neo-only rules, back to the caller" % (ps, ps, ps))
+        self.b4extra[ps] += ["u38_fcldpre__%s\t+FC u38_ldpre, U38_B4_BANK, %d" % (ps, self.bank[ps]),
+                             "u38_rcload__%s\t+RC $f4a5, %d" % (ps, self.bank[ps]),
+                             "u38_fjldpost__%s\t+FJ u38_ldpost, U38_B4_BANK" % ps]
+        # D!POKE: the Ultra memory check on its address
+        n_ = ln_of("befdpoke")
+        while not re.match(r"^\s*sta helpvec\+1", lines[n_]): n_ += 1
+        lines[n_] += "\n\tjsr u38_dpchk\t; u38 (B4): ?ILLEGAL ULTRA ACCESS beyond the reservation"
+        # TSB error 46: ?ILLEGAL ULTRA ACCESS ERROR (decided wording; ON ERROR / ERRN as the others)
+        n_ = ln_of("tsbfd")
+        lines[n_ - 1] += '\ntsbfe\t!tx "illegal ultra accesS"\t; 46 / $2e (TSB Ultra, B4)'
+        n_ = ln_of("fehlmtab")
+        assert lines[n_].rstrip().endswith("tsbfd"), lines[n_]
+        lines[n_] = lines[n_].rstrip() + ",tsbfe"
         # B4 decision 2: SCRSV/SCRLD's parameter code is flash now, its byte loops stay RAM (part S). Flow between them:
         # befscrld's "bne ss1" (always taken) and befscrsv's fall-through into ss1 become jumps; ss3's "beq bend"
         # gets its own rts. The bytes TSB Neo modifies in the flash code are RAM variables (u38_skipslo/shi: $20 = JSR
@@ -1034,7 +1066,7 @@ class FlashGen(Gen):
         # their bytes); TSB Neo's data at $C000-$CFFF keeps its exact addresses; the two flash parts from Neo's $C000
         # area get real slots at $A000/$A800 and the data after them goes on at its Neo address
         inr = {k: (s_ >= 0xC000) for k, s_, e, b in code_parts}
-        slot = iter([0xA000, 0xA800, 0xB000])
+        slot = iter([0xB000, 0xB800])
         ends = {k: e for k, s_, e, b in code_parts}
         # labels per range n: part<k>_r<n> / _r<n>_end real, part<k>_p<n> / _p<n>_end pseudo; part<k>_real (first
         # range), part<k>_end and part<k>_real_end (last range) as for a one-range part
@@ -1053,15 +1085,18 @@ class FlashGen(Gen):
                         "part%s_real\n" % k if n == 0 else "", k, n, base, k,
                         " (bank %d)" % b if b else " (RAM)", n, k, n))
             if re.match(r"^\s*\*\s*=\s*\$8000", el):
-                outl.append("\t* = $5000\t; u38: real place of the flash parts (labels: !pseudopc)")
+                outl.append("\t* = $6000\t; u38: real place of the flash parts (labels: !pseudopc)")
                 outl.append("partA_real\npartA_r0\n!pseudopc $a000 {\t; part A (bank 1)\npartA_p0")
                 continue
             if '!src "memhook.inc"' in el: outl.append("\t* = $c000\t; TSB Neo's $C000-$CFFF at its addresses (RAM)")
             outl.append(el)
         # --- start-up screen, MEMSIZ, GO hook --------------------------------------------------------------------
         txt = "\n".join(outl)
-        txt = re.sub(r"(\nipr4\s+jsr chrgot[^\n]*\n\s*jmp )rx_a7e7__A", r"\1go_chk__A\t; u38: GO 64 / GO NEO", txt)
-        assert "go_chk__A" in txt
+        txt = re.sub(r"(\nipr4\s+jsr chrgot[^\n]*\n\s*jmp )rx_a7e7__A", r"\1u38_ipr4__A\t; u38: GO / POKE / SYS", txt)
+        assert "u38_ipr4__A" in txt
+        txt, k_ = re.subn(r"\nipr3\tsty doindex", "\nipr3\tjsr u38_runchk__A\t; u38 (B4): RUN: Neo-only check; NEW: reservation off\n"
+                          "\tsty doindex", txt)
+        assert k_ == 1
         refs["A"].add("rx_a7e7")
         txt = txt.replace("\tldy #$80\n\tjsr $fd8c", "\tldy #$a0\t; Ultra: MEMSIZ $A000\n\tjsr $fd8c")
         assert "ldy #$a0" in txt
@@ -1077,6 +1112,17 @@ class FlashGen(Gen):
         for f in ("memhook.inc", "MD_memhook.inc"):
             open(os.path.join(out, f), "wb").write(open(os.path.join(ROOT, "TSBneo", f), "rb").read())
         open(os.path.join(out, "core38.a"), "w").write(open(os.path.join(ROOT, "additions/ultra38/core38.a")).read())
+        open(os.path.join(out, "b4.a"), "w").write(open(os.path.join(ROOT, "additions/ultra38/b4.a")).read())
+        import neolabels
+        n8, c8, pab = neolabels.sets()
+        def rows_(b):
+            return "\n".join("\t!byte " + ",".join("$%02x" % x for x in b[i:i + 16]) for i in range(0, len(b), 16))
+        open(os.path.join(out, "b4data.a"), "w").write(
+            "; generated by tools/u38gen.py from tools/neolabels.py: TSB Neo's addresses for the Neo-only check\n"
+            "b4_neo8\t; NEO8: labels and corpus patch points in $8000-$9FFF, one bit per address (MSB first)\n%s\n"
+            "b4_code8\t; CODE8: labels that start an instruction (rule 2)\n%s\n"
+            "b4_pab\t!word %s\t; PATCH_AB: corpus patch points in $A000-$BFFF\nb4_pab_end\n" % (
+                rows_(neolabels.bitmap(n8)), rows_(neolabels.bitmap(c8)), ", ".join("$%04x" % a for a in sorted(pab))))
         # --- extras per bank, the common block, the RAM image at U38_C7_AT --------------------------------------
         ex = []
         common_r = []
@@ -1094,14 +1140,16 @@ class FlashGen(Gen):
         open(os.path.join(out, "u38_flash.a"), "w").write(FLASH_TOP)
         open(os.path.join(out, "checks.a"), "w").write("".join(
             '!if %s_x_end > common_start { !error "part %s (bank %d) overflows into the common block" }\n' % (k, k, b)
-            for k, b in part_keys() if b) + '!if partS_real_end > $c000 { !error "flash parts overflow real $C000" }\n' + '!if %s_x_real_end > $8000 { !error "extras overflow into $8000" }\n' % prevreal + '!if c7_end > $%04x { !error "RAM helpers overflow $C9CE" }\n' % U38_C7_END)
+            for k, b in part_keys() if b) + '!if partS_real_end > $c000 { !error "flash parts overflow real $C000" }\n' + '!if %s_x_real_end > $6000 { !error "extras overflow into the flash parts (real $6000)" }\n' % prevreal + '!if c7_end > $%04x { !error "RAM helpers overflow $C9CE" }\n' % U38_C7_END)
         import json
         json.dump(PARTS, open(os.path.join(out, "parts.json"), "w"))
         eb = {"IGONE": "sbasbef", "IEVAL": "sgetari", "IERROR": "warmstart", "IMAIN": "sloop", "ICRNCH": "tokenize",
               "IQPLOP": "slist", "BRK": "sbrk", "LOAD": "sysload", "SAVE": "syssave", "IRQ": "sirq", "NMI": "snmi",
               "SBDO": "stateofdo"}
         open(os.path.join(out, "entrybanks.a"), "w").write(
-            "".join("\tU38_%s_BANK = %d\n" % (k, self.bank[part_of(L[v])]) for k, v in eb.items()))
+            "".join("\tU38_%s_BANK = %d\n" % (k, self.bank[part_of(L[v])]) for k, v in eb.items()) +
+            "\tU38_B4_BANK = %d\t; phase B4 code (b4.a)\n\tBK_ENDSMB = %d\n\tBK_MEMNRML = %d\n" % (
+                U38_B4_BANK, self.bank[part_of(L["endsmb"])], self.bank[part_of(L["memnrml"])]))
         open(os.path.join(out, "common.a"), "w").write(
             "\t* = $0400\n!pseudopc $%04x {\ncommon_start\n\t+U38_COMMON\n%s\ncommon_end\n}\n" % (COMMON_AT, "\n".join(common_r)))
         open(os.path.join(out, "c7.a"), "w").write(C7_IMAGE)
@@ -1197,6 +1245,9 @@ class FlashGen(Gen):
             out.append(text)
         if k == "A":
             out.append(SPECIAL_A)
+        out += getattr(self, "b4extra", {}).get(k, [])
+        if b == U38_B4_BANK:
+            out.append('!src "b4.a"\t; phase B4 (additions/ultra38/b4.a)')
         return "\n".join(out)
 
     extra_labels = set()
@@ -1278,6 +1329,10 @@ f_igone	lda CPU_PORT		; TSB's own "jmp ($0308)" (after THEN, ELSE...) comes in T
 	beq f_ig_tsb
 	cmp #$cb		; GO
 	beq f_ig_tsb
+	cmp #$97		; POKE, SYS: the Ultra memory check (B4)
+	beq f_poke
+	cmp #$9e
+	beq f_sys
 f_ig_v2	jsr $0079
 	jmp $a7e7
 f_ig_ch	cmp #$64		; TSB token
@@ -1293,8 +1348,73 @@ f_ig_ch	cmp #$64		; TSB token
 f_ig_tsb jmp u_igone2
 f_ig_all jmp u_igone
 f_ig_ns	jmp $a7ae
+; ---- B4 (decision 3b): POKE and SYS (from here or TSB's statement hook, $7a at the token), BASIC state
+f_poke	jsr $0073
+	jsr $b7eb		; GETNUM: address $14/$15, value X
+	jsr u38_uchk
+	txa
+	ldy #0
+	sta ($14),y
+	jmp $a7ae
+f_sys	jsr $0073
+	jsr $ad8a		; FRMNUM
+	jsr $b7f7		; GETADR: $14/$15
+	jsr u38_uchk
+	bcc fs_ram		; in the reservation: run the RAM there (BASIC ROM out)
+	jsr $e130		; BASIC's SYS from here on (its rts comes back)
+	jmp $a7ae
+fs_ram	lda #>(fs_back - 1)
+	pha
+	lda #<(fs_back - 1)
+	pha
+	lda $030f
+	pha
+	lda #$36		; RAM at $A000-$BFFF, KERNAL and I/O; the cartridge stays off
+	sta CPU_PORT
+	lda $030c
+	ldx $030d
+	ldy $030e
+	plp
+	jmp ($0014)
+fs_back	php
+	pha
+	lda #$37
+	sta CPU_PORT
+	pla
+	plp
+	jsr $e147		; the registers to $030c-$030f, as BASIC's SYS does
+	jmp $a7ae
+; $14/$15 in Ultra memory ($A000-$BFFF) beyond the reservation: ?ILLEGAL ULTRA ACCESS ERROR (TSB error 46).
+; Else C clear: in the reservation, C set: not Ultra memory. X, Y kept. Also called from flash (TSB state).
+u38_uchk lda $15
+	cmp #$a0
+	bcc uc_no
+	cmp #$c0
+	bcs uc_no
+	lda $14
+	cmp u38_umem_lo
+	lda $15
+	sbc u38_umem_lo+1
+	bcs u38_uaerr
+	rts
+uc_no	sec
+	rts
+u38_uaerr ldx #46
+	jmp ($0300)
+u38_dpchk lda helpvec		; D!POKE's address
+	sta $14
+	lda helpvec+1
+	sta $15
+	jmp u38_uchk
+; LOAD (b4.a): TSB's LOAD with an address?, VERIFY?, start address, the LOAD's file parameters
+u38_ldaddr !byte 0
+u38_ldver !byte 0
+u38_ldst !word 0
+u38_ldsv !fill 6, 0
 ; MEMPEEK: one byte from the RAM under every ROM (port $30), and the REU DMA trigger through $FF00
 u38_mempeek
+	jsr u38_uchk		; B4: Ultra memory beyond the reservation: ?ILLEGAL ULTRA ACCESS ERROR
+u38_mempeek_raw
 	sei
 	lda CPU_PORT
 	pha
@@ -1421,141 +1541,26 @@ SPECIAL = {
 
 # core bank (part A) additions: start-up screen (12 Nov amendment) and the generic GO with its mode table
 SPECIAL_A = r"""
-; ---- TSB Ultra start-up screen (amended 29 Nov): border/background 6, text 15; row 1 banner, row 3 BASIC bytes
-; free (MEMSIZ - TXTTAB), row 4 Ultra memory bytes free, READY. on row 6. Both numbers computed here.
-u38_banner__A
-	lda #6
-	sta $d020
-	sta $d021
-	lda #15
-	sta $0286
-	ldy #0
--	lda u38_scr1,y
-	beq +
-	jsr bsout
-	iny
-	bne -
-+	sec
-	lda $37
-	sbc $2b
-	tax
-	lda $38
-	sbc $2c
-	jsr rc_bdcd__A		; LINPRT: the number, no leading space
-	ldy #0
--	lda u38_scr2,y
-	beq +
-	jsr bsout
-	iny
-	bne -
-+	sec			; row 4: free Ultra memory (until the feature exists: the free $A000-$BFFF area)
-	lda u38_umem_hi
-	sbc u38_umem_lo
-	tax
-	lda u38_umem_hi+1
-	sbc u38_umem_lo+1
-	jsr rc_bdcd__A
-	ldy #0
--	lda u38_scr3,y
-	beq +
-	jsr bsout
-	iny
-	bne -
-+	jmp rcs_a644__A		; NEW, as BASIC's own start message ($E422) ends
-rc_bdcd__A	+RC $bdcd, 1
-rcs_a644__A	+RCS $a644, 1
-; (the source runs under !ct pet: lower-case letters here are PETSCII $41-$5A, upper case on the screen)
-u38_scr1	!byte $93, $0d
-	!text "     *** commodore 64 tsb ultra ***", $0d, $0d
-	!text " 64k ram system ", 0
-u38_scr2	!text " basic bytes free", $0d
-	!text "      ", 0
-u38_scr3	!text " ultra memory bytes free", $0d, 0
-
-; ---- GO: TSB's statement hook sees the V2 token GO ($CB) before the BASIC ROM does. A known mode name after it
-; (spaces skipped; then end of statement) switches mode; anything else (GO TO ...) goes on to BASIC V2.
-go_chk__A
+; ---- B4: bank 1 keeps only the quick tests; the start-up screen, GO, the Neo-only check, MEM RESERVE and LOAD's
+; checks are in bank U38_B4_BANK (additions/ultra38/b4.a)
+u38_ipr4__A
 	php
-	cmp #$cb
-	beq +
+	cmp #$cb		; GO
+	beq ui_go
+	cmp #$97		; POKE: the Ultra memory check (always-visible RAM, BASIC state)
+	beq ui_poke
+	cmp #$9e		; SYS: the same, and SYS into the reservation runs RAM
+	beq ui_sys
 	plp
 	jmp rx_a7e7__A
-+	plp
-	ldx #0			; mode table index
-go_next	ldy #1
--	lda (progz),y
-	iny
-	cmp #$20
-	beq -
-	dey
-	sty $22			; offset of the argument
-go_cmp	lda go_names,x
-	beq go_end		; whole name matched: end of statement?
-	cmp (progz),y
-	bne go_skip
-	inx
-	iny
-	bne go_cmp
-go_end	lda (progz),y
-	beq go_hit
-	cmp #$3a
-	beq go_hit
-	cmp #$20
-	beq go_hit
-go_skip	lda go_names,x		; to the next table entry
-	beq +
-	inx
-	bne go_skip
-+	inx
-	inx
-	inx
-	lda go_names,x
-	bne go_next
-	lda #$cb		; not ours: GO as in BASIC V2 (GO TO), A/flags as CHRGOT left them
-	sec
-	jmp rx_a7e7__A
-go_hit	lda go_names+1,x
-	sta $22
-	lda go_names+2,x
-	sta $23
-	jmp ($0022)
-; mode table: name (PETSCII as typed, plain characters after the GO token), 0, handler. Ultra-51 gets one more row.
-go_names
-	!text "64", 0
-	!word go_64
-	!text "neo", 0
-	!word go_neo
-	!byte 0
-; GO 64: cartridge off, KERNAL reset: a stock C64 (38911 BYTES FREE)
-go_64	ldx #go64_end - go64_tr - 1
--	lda go64_tr,x
-	sta $0200,x
-	dex
-	bpl -
-	jmp $0200
-go64_tr	sei
-	lda #$37		; standard port: the KERNAL reset looks for CBM80 before it sets $01
-	sta $01
-	lda #$04
-	sta $de02
-	jmp $fce2
-go64_end
-; GO NEO: 8K mode, bank 0: the KERNAL reset starts the TSB Neo launcher (as the v0.1 CRT): stock TSB Neo 2.60.228
-go_neo	ldx #goneo_end - goneo_tr - 1
--	lda goneo_tr,x
-	sta $0200,x
-	dex
-	bpl -
-	jmp $0200
-goneo_tr sei
-	lda #$37		; ROML at $8000 is visible to the KERNAL's CBM80 check only with LORAM and HIRAM set
-	sta $01
-	lda #0
-	sta $de00
-	lda #$06
-	sta $de02
-	jmp $fce2
-goneo_end
+ui_go	plp
+	+FJ go_chk, U38_B4_BANK
+ui_poke	plp
+	+RX f_poke
+ui_sys	plp
+	+RX f_sys
+u38_banner__A	+FJ u38_banner, U38_B4_BANK
+u38_runchk__A	+FC u38_runchk, U38_B4_BANK, 1
 """
 
 

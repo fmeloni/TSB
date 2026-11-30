@@ -47,7 +47,15 @@ launcher	sei
 	iny
  	bne -
 
-+	lda #<mainprg	; tsb.neo
++
+!ifdef NEO_KEEP {
+	ldx #relend - relink - 1	; B4.3: the relink routine to the tape buffer (Neo's COLD leaves it alone)
+-	lda relink,x
+	sta $033c,x
+	dex
+	bpl -
+}
+	lda #<mainprg	; tsb.neo
 	ldx #>mainprg
 	sta $03
 	stx $04
@@ -60,12 +68,20 @@ launcher	sei
 	sta $ff,y
 	dey
 	bne -
+!ifdef NEO_KEEP {
+	ldy #.kend - .kstart	; B4.3: the copy loop that keeps the program runs from the tape buffer; the v0.1
+-	lda .kstart-1,y		; block above still goes to $0100 as on a plain start (TSB Neo's PRINT USING reads
+	sta KEEPAT-1,y		; leftover bytes there: its rounding must see the same ones)
+	dey
+	bne -
+	jmp KEEPAT
+} else {
 	jmp $0100
+}
 
 ; copies TSB Neo from the cartridge to RAM $8000-$cfff, runs at $0100
 .startcopy
 !pseudopc $0100  {
-
 	lda $02		; save $02
 	pha
 	lda #0		; bank indicator
@@ -100,4 +116,104 @@ launcher	sei
 }
 .endcopy
 
+!ifdef NEO_KEEP {
+; ----------------------------------------------------------------------------
+; B4.3 (TSB Ultra): switch to TSB Neo keeping the program. Started by Ultra's KERNAL reset with ROML bank 4 in 8K
+; mode after it wrote $df3a = $4e, $df3b/$df3c = the first line link, $df3d/$df3e = the end of the program
+; (VARTAB), $df3f = 1 to RUN it. Copies TSB Neo as the v0.1 launcher does; Neo's COLD runs unchanged up to its
+; last step (dscbmout, after NEW), which comes here once: Neo's three bytes are put back, the program relinked,
+; RUN queued in the keyboard buffer. Assembled at $033c (tape buffer).
+	mainprg = NEO_MAINPRG	; the image in banks 0-2 (as the v0.1 launcher)
+relink
+!pseudopc $033c {
+	lda #$a0		; ldy #0 : lda tuned,y (TSB Neo's bytes, byte-identical again)
+	sta NEO_DSCBMOUT
+	lda #$00
+	sta NEO_DSCBMOUT+1
+	lda #$b9
+	sta NEO_DSCBMOUT+2
+	lda $df3b		; the program back (NEW wrote $0801/$0802 and VARTAB)
+	sta $0801
+	lda $df3c
+	sta $0802
+	lda $df3d
+	sta $2d
+	sta $2f
+	sta $31
+	lda $df3e
+	sta $2e
+	sta $30
+	sta $32
+	sec			; COLD goes on with NEWSTT at the text pointer NEW left at $0800: put it on the
+	lda $df3d		; program's last line end (VARTAB - 3), so NEWSTT finds the end link and READY
+	sbc #3			; comes as after a plain start (else it would run the program from $0801)
+	sta $7a
+	lda $df3e
+	sbc #0
+	sta $7b
+	lda #0
+	sta $df3a		; record used
+	lda $df3f
+	beq +
+	ldx #3
+-	lda runkeys,x		; RUN + RETURN for BASIC's input loop
+	sta $0277,x
+	dex
+	bpl -
+	lda #4
+	sta $c6
++	jmp NEO_DSCBMOUT
+runkeys	!byte $52, $55, $4e, $0d
+}
+relend
+	KEEPAT = $033c + relend - relink
+; the v0.1 copy loop, started in ROML bank 4: bank 0 first; then COLD's last step (dscbmout) gets a jump to relink
+.kstart
+!pseudopc KEEPAT {
+	lda #0
+	sta $de00
+	lda $02		; save $02
+	pha
+	lda #0		; bank indicator
+	sta $02
+	ldx #0
+	ldy #0
+-	lda ($03,x)	; source
+	sta ($05),y	; destination
+	inc $03
+	bne +
+	inc $04
+	lda $04
+	cmp #$a0		; after $2000 bytes...
+	bne +
+	lda #$80
+	sta $04
+	inc $02		; ...next bank, next $2000 bytes
+	lda $02
+	sta $de00
++	iny
+	bne -
+	inc $06
+	lda $06
+	cmp #$d0		; and then up to $d000
+	bcc -
+	lda #$04		; cartridge ROM off
+	sta $de02
+	pla		; restore $02
+	sta $02
+	lda $df3a		; TSB Ultra's "switch, keep the program" record in EasyFlash RAM?
+	cmp #$4e
+	bne +
+	lda #$4c		; COLD's last step (after NEW) jumps to the relink routine first
+	sta NEO_DSCBMOUT
+	lda #<$033c
+	sta NEO_DSCBMOUT+1
+	lda #>$033c
+	sta NEO_DSCBMOUT+2
++	jmp ($8000)	; start TSB
+}
+.kend
+!if KEEPAT + .kend - .kstart > $03fc { !error "keep launcher: tape buffer full" }
+} else {
 mainprg	!bin "../../build/tsbneo_ref.bin"	; TSB Neo 2.60.228 image $8000-$cfff
+}

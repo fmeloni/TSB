@@ -1,0 +1,1063 @@
+; -----------------------------------------------------------------------------
+; TSB Ultra - phase B4 code in flash bank U38_B4_BANK (included in that bank's extras by tools/u38gen.py):
+;   - start-up screen (decision 9 of 29 Nov) and the GO mode table (B4.2), moved here from bank 1
+;   - the Neo-only check at RUN and at LOAD (B4.4, decision 3a), the warning, the switch to TSB Neo keeping the
+;     program (B4.3)
+;   - MEM RESERVE n (B4's provisional reserve command) and LOAD's automatic reservation (decision 3b)
+; Data: b4data.a (TSB Neo's addresses as bitmaps, tools/neolabels.py). The same rules in Python:
+; tools/neodetect.py --target ultra (scan_ultra, load_ultra); tests/detector/cases_ultra.json checks both.
+; Runs in TSB state; BASIC ROM routines through this bank's RC thunks, TSB Neo's code through FJ/FC thunks.
+; -----------------------------------------------------------------------------
+
+	B4B		= U38_B4_BANK
+	TOK_PEEK	= $c2
+	TOK_POKE	= $97
+	TOK_WAIT	= $92
+	TOK_SYS		= $9e
+	TOK_REM		= $8f
+	TSB_DPOKE	= $54		; TSB keyword numbers (after the $64 prefix)
+	TSB_MEM		= $7a
+	; detector work bytes (BASIC's temporaries $57-$66: free while RUN or LOAD starts)
+	d_vl		= $57		; literal value (24 bit while parsing)
+	d_vh		= $58
+	d_vx		= $59
+	d_nd		= $5a		; digit count
+	d_last		= $5b		; last character that is not a space
+	d_ctx		= $5c		; token whose first argument comes (PEEK/POKE/WAIT/SYS), 0 none
+	d_pk		= $5d		; POKE 56 state: 1 = "POKE 56" / "D!POKE 55" seen, 2 = its comma too
+	d_mtl		= $5e		; exemption start (POKE 56,hi: hi*256; D!POKE 55,addr); $a000 = none
+	d_mth		= $5f
+	d_flg		= $60		; bit 7 hit (rule 1, $C000 code), bit 6 PATCH_AB hit, bit 0 MEM RESERVE seen
+	d_p56		= $61		; 56 or 55
+	d_dctx		= $62		; 1: the POKE token follows D!
+	d_tp		= $63		; table pointer
+	d_t1		= $65
+	d_lp		= $24		; current line
+	d_p		= $22		; current byte
+
+; ---- this bank's thunks
+b4_bdcd		+RC $bdcd, B4B		; LINPRT
+b4_frmnum	+RC $ad8a, B4B
+b4_getadr	+RC $b7f7, B4B
+b4_new		+RCS $a644, 1		; NEW; returns to COLD (bank 1), as BASIC's start message ends
+b4_a7e7		+RX $a7e7
+b4_endsmb	+FJ endsmb, BK_ENDSMB
+b4_memnrml	+FJ memnrml, BK_MEMNRML
+
+; =============================================================================
+; Start-up screen (amended 29 Nov): border/background 6, text 15; row 1 banner, row 3 BASIC bytes free
+; (MEMSIZ - TXTTAB), row 4 Ultra memory bytes free, READY. on row 6. Both numbers computed here.
+u38_banner
+	lda #6
+	sta $d020
+	sta $d021
+	lda #15
+	sta $0286
+	ldy #u38_scr1
+	jsr b4_print
+	sec
+	lda $37
+	sbc $2b
+	tax
+	lda $38
+	sbc $2c
+	jsr b4_bdcd
+	ldy #u38_scr2
+	jsr b4_print
+	sec			; row 4: free Ultra memory (until the feature exists: the free $A000-$BFFF area)
+	lda u38_umem_hi
+	sbc u38_umem_lo
+	tax
+	lda u38_umem_hi+1
+	sbc u38_umem_lo+1
+	jsr b4_bdcd
+	ldy #u38_scr3
+	jsr b4_print
+	jmp b4_new
+
+; print the text at b4_texts + Y (one page), 0 ends
+b4_print
+-	lda b4_texts,y
+	beq +
+	jsr $ffd2
+	iny
+	bne -
++	rts
+
+; =============================================================================
+; GO (B4.2): bank 1 sees the V2 token GO and comes here (A = $CB, flags as CHRGOT left them). A known mode name
+; after it (spaces skipped; then end of statement) switches mode; anything else (GO TO ...) goes on to BASIC V2.
+go_chk
+	ldx #0			; mode table index
+go_next	ldy #1
+-	lda (progz),y
+	iny
+	cmp #$20
+	beq -
+	dey
+go_cmp	lda go_names,x
+	beq go_end		; whole name matched: end of statement?
+	cmp (progz),y
+	bne go_skip
+	inx
+	iny
+	bne go_cmp
+go_end	lda (progz),y
+	beq go_hit
+	cmp #$3a
+	beq go_hit
+	cmp #$20
+	beq go_hit
+go_skip	lda go_names,x		; to the next table entry
+	beq +
+	inx
+	bne go_skip
++	inx
+	inx
+	inx
+	lda go_names,x
+	bne go_next
+	lda #$cb		; not ours: GO as in BASIC V2 (GO TO), A/flags as CHRGOT leaves them for a token
+	sec
+	jmp b4_a7e7
+go_hit	lda go_names+1,x
+	sta $22
+	lda go_names+2,x
+	sta $23
+	jmp ($0022)
+; mode table: name (PETSCII as typed, plain characters after the GO token), 0, handler. Ultra-51 gets one more row.
+go_names
+	!text "64", 0
+	!word go_64
+	!text "neo", 0
+	!word go_neo
+	!byte 0
+; GO 64: cartridge off, KERNAL reset: a stock C64 (38911 BYTES FREE)
+go_64	ldx #go64_end - go64_tr - 1
+-	lda go64_tr,x
+	sta $0200,x
+	dex
+	bpl -
+	jmp $0200
+go64_tr	sei
+	lda #$37		; standard port: the KERNAL reset looks for CBM80 before it sets $01
+	sta $01
+	lda #$04
+	sta $de02
+	jmp $fce2
+go64_end
+; GO NEO: 8K mode, ROML bank 0: the KERNAL reset starts the TSB Neo launcher (as the v0.1 CRT): stock TSB Neo
+go_neo	lda #0
+; switch to TSB Neo through the KERNAL reset with ROML bank A in 8K mode (0: GO NEO; 4: keep the program)
+neo_reset
+	sei
+	pha
+	ldx #nr_end - nr_tr - 1
+-	lda nr_tr,x
+	sta $0200,x
+	dex
+	bpl -
+	pla
+	sta $0200 + nr_bank - nr_tr
+	jmp $0200
+nr_tr	lda #$37		; ROML at $8000 is visible to the KERNAL's CBM80 check only with LORAM and HIRAM set
+	sta $01
+	lda #0
+nr_bank = * - 1
+	sta $de00
+	lda #$06
+	sta $de02
+	jmp $fce2
+nr_end
+
+; =============================================================================
+; B4.3: switch to TSB Neo keeping the program (Y at the warning). A = 1: RUN it there, 0: not (LOAD in direct
+; mode). The record for the keep launcher (ROML bank 4, additions/easyflash/ef_launcher.a NEO_KEEP) goes to
+; EasyFlash RAM $df3a-$df3f (REU mirror offsets $1a-$1f: unused registers), which a reset keeps.
+u38_toneo
+	sei
+	sta $df3f
+	lda $0801
+	sta $df3b
+	lda $0802
+	sta $df3c
+	lda $2d
+	sta $df3d
+	lda $2e
+	sta $df3e
+	lda #$4e
+	sta $df3a
+	lda #4
+	jmp neo_reset
+
+; =============================================================================
+; RUN and NEW (bank 1's ipr3, A = token, Y = 0): RUN -> the Neo-only check; NEW ends the reservation (decision 8).
+; Returns A = token, Y = 0, Z set (ipr3 goes on with "beq ipr4").
+u38_runchk
+	cmp #$a2
+	bne +
+	lda #$00		; NEW: no reservation
+	sta u38_umem_lo
+	lda #$a0
+	sta u38_umem_lo+1
+	lda #$a2
+	bne rk_x
++	cmp #$8a
+	bne rk_x
+	jsr u38_detect
+	bcc rk_run
+	ldx #1			; RUN: after the switch, RUN it in TSB Neo
+	jsr u38_warn
+rk_run	lda #$8a
+rk_x	ldy #0
+	rts
+
+; =============================================================================
+; The warning. A = 0: Neo-only; A = 1: Neo-only but too large for TSB Neo (no Y). X = 1: RUN after the switch.
+; Returns on N (or too large); Y switches to TSB Neo (does not return).
+u38_warn
+	pha
+	txa
+	pha
+	ldy #w_txt1
+	jsr b4_print
+	pla
+	tax
+	pla
+	beq +
+	ldy #w_big		; too large: say so, go on in Ultra
+	jmp b4_print
++	stx d_t1
+	ldy #w_txt2
+	jsr b4_print
+	cli
+-	jsr $ffe4		; GETIN (changes X)
+	cmp #$59		; Y
+	beq w_yes
+	cmp #$4e		; N
+	bne -
+	jsr $ffd2
+	lda #$0d
+	jmp $ffd2
+w_yes	jsr $ffd2
+	lda #$0d
+	jsr $ffd2
+	lda d_t1
+	jmp u38_toneo
+
+; =============================================================================
+; The Neo-only check of the program in memory (decision 3a; tools/neodetect.scan_ultra, the same walk).
+; -> C set: Neo-only; A = 1 if the program is too large for TSB Neo (> 30,719 bytes or ending at/above $8000).
+u38_detect
+	lda $2b
+	sta d_lp
+	lda $2c
+	sta d_lp+1
+	lda #0
+	sta d_flg
+	sta d_mtl
+	lda #$a0
+	sta d_mth
+dt_line	ldy #1
+	lda (d_lp),y		; link high byte 0: end of the program
+	bne +
+	jmp dt_end
++	clc
+	lda d_lp
+	adc #4
+	sta d_p
+	lda d_lp+1
+	adc #0
+	sta d_p+1
+	lda #0
+	sta d_last
+	sta d_ctx
+	sta d_pk
+	sta d_dctx
+dt_byte	ldy #0
+	lda (d_p),y
+	bne +
+	jmp dt_nextl
++	cmp #$22		; string
+	bne dt_ntq
+-	jsr dt_adv
+	lda (d_p),y
+	beq dt_byte
+	cmp #$22
+	bne -
+	jsr dt_adv
+	lda #$22
+	jmp dt_clr
+dt_ntq	cmp #$64		; TSB keyword: prefix + number byte
+	bne dt_ntsb
+	jsr dt_adv
+	lda (d_p),y
+	cmp #TSB_MEM
+	bne +
+	jsr dt_isres		; MEM RESERVE?
+	bcc +
+	lda d_flg
+	ora #$01
+	sta d_flg
+	lda #TSB_MEM
++	ldx #0
+	cmp #TSB_DPOKE
+	bne +
+	inx
++	stx d_dctx
+	jsr dt_adv
+	lda #$64
+	jmp dt_clr
+dt_ntsb	cmp #$80
+	bcc dt_char
+	cmp #TOK_REM		; REM: rest of the line
+	bne +
+	jmp dt_nextl
++	ldx #0
+	cmp #TOK_PEEK
+	beq +
+	cmp #TOK_POKE
+	beq +
+	cmp #TOK_WAIT
+	beq +
+	cmp #TOK_SYS
+	bne ++
++	tax
+++	stx d_ctx
+	cmp #TOK_POKE
+	beq +
+	ldx #0
+	stx d_dctx
++	sta d_last
+	lda #0
+	sta d_pk
+	jsr dt_adv
+	jmp dt_byte
+; a character: digit, $hex, %bin (a literal unless right after a letter or digit), or any other
+dt_char	cmp #$30
+	bcc dt_hb
+	cmp #$3a
+	bcs dt_hb
+	jsr dt_name		; after a letter or digit: part of a name
+	bcs dt_other
+	jmp dt_dec
+dt_hb	cmp #$24
+	beq +
+	cmp #$25
+	bne dt_other
++	ldx d_last		; after a letter: A$, A% (not a literal)
+	cpx #$41
+	bcc +
+	cpx #$5b
+	bcc dt_other
++	ldy #1
+	pha
+	lda (d_p),y
+	tax
+	pla
+	ldy #0
+	cmp #$25
+	beq +
+	jsr dt_hexd		; $: a hex digit must follow
+	bcs dt_other
+	jmp dt_hex
++	cpx #$30		; %: 0 or 1 must follow
+	beq +
+	cpx #$31
+	bne dt_other
++	jmp dt_bin
+; any other character: spaces and "(" keep the argument context; "," after POKE 56 / D!POKE 55 is its comma
+dt_other
+	cmp #$20
+	beq dt_oadv
+	cmp #$28
+	beq dt_opar
+	ldx #0
+	stx d_ctx
+	ldx d_pk
+	cpx #1
+	bne +
+	cmp #$2c
+	bne +
+	ldx #2
+	!byte $2c		; (bit abs: skip ldx #0)
++	ldx #0
+	stx d_pk
+dt_opar	sta d_last
+dt_oadv	jsr dt_adv
+	jmp dt_byte
+dt_clr	sta d_last
+	lda #0
+	sta d_ctx
+	sta d_pk
+	jmp dt_byte
+
+dt_adv	inc d_p
+	bne +
+	inc d_p+1
++	rts
+; C set if d_last is a letter or a digit
+dt_name	ldx d_last
+	cpx #$30
+	bcc +
+	cpx #$3a
+	bcc ++
+	cpx #$41
+	bcc +
+	cpx #$5b
+	bcc ++
++	clc
+	rts
+++	sec
+	rts
+; X a hex digit ("0"-"9", "A"-"F")? C clear: yes, X = its value
+dt_hexd	cpx #$30
+	bcc ++
+	cpx #$3a
+	bcs +
+	pha
+	txa
+	sbc #$2f		; (C clear: - $30)
+	tax
+	pla
+	clc
+	rts
++	cpx #$41
+	bcc ++
+	cpx #$47
+	bcs ++
+	pha
+	txa
+	sbc #$36		; (C clear: - $37)
+	tax
+	pla
+	clc
+	rts
+++	sec
+	rts
+; MEM followed by spaces and RESERVE? (d_p at MEM's number byte) C set: yes
+dt_isres
+	pha
+	ldy #1
+-	lda (d_p),y
+	iny
+	cmp #$20
+	beq -
+	dey
+	ldx #0
+-	lda (d_p),y
+	cmp b4_texts + w_res,x
+	bne +
+	iny
+	inx
+	cpx #7
+	bne -
+	ldy #0
+	pla
+	sec
+	rts
++	ldy #0
+	pla
+	clc
+	rts
+
+; decimal: digits and spaces; not a literal if "." or "E" follows, more than 5 digits or > 65535
+dt_dec	lda #0
+	sta d_vl
+	sta d_vh
+	sta d_vx
+	sta d_nd
+-	lda (d_p),y
+	cmp #$20
+	beq ++
+	cmp #$30
+	bcc dt_dend
+	cmp #$3a
+	bcs dt_dend
+	and #$0f
+	pha
+	jsr dt_mul10
+	pla
+	clc
+	adc d_vl
+	sta d_vl
+	bcc +
+	inc d_vh
+	bne +
+	inc d_vx
++	inc d_nd
+++	jsr dt_adv
+	jmp -
+dt_dend	cmp #$2e
+	beq dt_bad
+	cmp #$45
+	beq dt_bad
+	lda d_nd
+	cmp #6
+	bcc +
+	jmp dt_bad
++
+	lda d_vx
+	bne dt_bad
+	jmp dt_num
+dt_bad	lda #0
+	sta d_ctx
+	sta d_pk
+	lda #$30
+	sta d_last
+	jmp dt_byte
+dt_mul10			; d_v (24 bit) * 10
+	lda d_vl
+	ldx d_vh
+	ldy d_vx
+	asl d_vl
+	rol d_vh
+	rol d_vx
+	asl d_vl
+	rol d_vh
+	rol d_vx		; * 4
+	clc
+	adc d_vl
+	sta d_vl
+	txa
+	adc d_vh
+	sta d_vh
+	tya
+	adc d_vx
+	sta d_vx		; * 5
+	asl d_vl
+	rol d_vh
+	rol d_vx		; * 10
+	ldy #0
+	rts
+; $hex: up to 4 digits
+dt_hex	lda #0
+	sta d_vl
+	sta d_vh
+	sta d_nd
+	jsr dt_adv		; past "$"
+-	lda (d_p),y
+	tax
+	jsr dt_hexd
+	bcs +
+	txa
+	ldx #4
+--	asl d_vl
+	rol d_vh
+	dex
+	bne --
+	ora d_vl
+	sta d_vl
+	inc d_nd
+	jsr dt_adv
+	jmp -
++	lda d_nd
+	cmp #5
+	bcc +
+	jmp dt_bad
++
+	jmp dt_num
+; %bin: up to 16 digits
+dt_bin	lda #0
+	sta d_vl
+	sta d_vh
+	sta d_nd
+	jsr dt_adv		; past "%"
+-	lda (d_p),y
+	cmp #$30
+	beq +
+	cmp #$31
+	bne ++
++	lsr			; C = the digit
+	rol d_vl
+	rol d_vh
+	inc d_nd
+	jsr dt_adv
+	jmp -
+++	lda d_nd
+	cmp #17
+	bcc +
+	jmp dt_bad
++
+; a literal: value in d_vl/d_vh
+dt_num	lda #$30
+	sta d_last
+	lda d_pk		; the value after "POKE 56," / "D!POKE 55,": the exemption start
+	cmp #2
+	bne dt_n1
+	lda #0
+	sta d_pk
+	lda d_p56
+	cmp #56
+	bne dt_n55
+	lda d_vh		; 56: hi*256 (hi >= 256: no change)
+	bne dt_n1
+	ldx #0
+	lda d_vl
+	jmp dt_nmin
+dt_n55	ldx d_vl		; 55: the address
+	lda d_vh
+dt_nmin	cmp d_mth		; A:X below the exemption start: take it
+	bcc dt_nset
+	bne dt_n1
+	cpx d_mtl
+	bcs dt_n1
+dt_nset	stx d_mtl
+	sta d_mth
+dt_n1	ldy #0
+	lda d_ctx		; first argument of PEEK/POKE/WAIT/SYS
+	beq dt_r1
+	jsr dt_inpab
+	bcc +
+	lda d_flg
+	ora #$40
+	sta d_flg
++	lda d_ctx
+	cmp #TOK_SYS
+	bne +
+	jsr dt_c750
+	bcs dt_hitc
+	lda d_vh		; $CC00-$CFFF
+	cmp #$cc
+	bcc dt_cx
+	cmp #$d0
+	bcc dt_hitc
+	bcs dt_cx
++	cmp #TOK_POKE
+	bne dt_cx
+	jsr dt_c750
+	bcs dt_hitc
+	lda d_vh		; POKE 56 / D!POKE 55?
+	bne dt_cx
+	lda d_vl
+	ldx d_dctx
+	bne +
+	cmp #56
+	beq ++
+	bne dt_cx
++	cmp #55
+	bne dt_cx
+++	sta d_p56
+	lda #1
+	sta d_pk
+	bne dt_cx
+dt_hitc	lda d_flg
+	ora #$80
+	sta d_flg
+dt_cx	lda #0
+	sta d_ctx
+dt_r1	lda d_vh		; rule 1: a TSB Neo label/patch point in $8000-$9FFF, not exempt
+	cmp #$80
+	bcc +
+	cmp #$a0
+	bcs +
+	lda #<b4_neo8
+	ldx #>b4_neo8
+	jsr dt_bit
+	bcc +
+	lda d_vl		; exempt (from POKE 56 on): value >= the exemption start
+	cmp d_mtl
+	lda d_vh
+	sbc d_mth
+	bcs +
+	lda d_flg
+	ora #$80
+	sta d_flg
++	ldy #0
+	jmp dt_byte
+; d_v in $C750-$C9CE? C set: yes
+dt_c750	lda d_vl
+	cmp #$50
+	lda d_vh
+	sbc #$c7
+	bcc +			; < $C750
+	lda d_vl
+	cmp #$cf
+	lda d_vh
+	sbc #$c9
+	bcs +			; >= $C9CF
+	sec
+	rts
++	clc
+	rts
+; d_v one of PATCH_AB? C set: yes
+dt_inpab
+	ldx #b4_pab_end - b4_pab - 2
+-	lda b4_pab,x
+	cmp d_vl
+	bne +
+	lda b4_pab+1,x
+	cmp d_vh
+	beq ++
++	dex
+	dex
+	bpl -
+	clc
+	rts
+++	sec
+	rts
+; bit of d_v ($8000-$9FFF) in the bitmap at A/X (MSB first). C set: set. Y = 0 after.
+dt_bit	sta d_tp
+	stx d_tp+1
+	lda d_vh
+	and #$1f
+	sta d_t1
+	lda d_vl
+	lsr d_t1
+	ror
+	lsr d_t1
+	ror
+	lsr d_t1
+	ror
+	clc
+	adc d_tp
+	sta d_tp
+	lda d_t1
+	adc d_tp+1
+	sta d_tp+1
+	lda d_vl
+	and #7
+	tax
+	ldy #0
+	lda (d_tp),y
+	and b4_bitm,x
+	beq +
+	sec
+	rts
++	clc
+	rts
+b4_bitm	!byte $80, $40, $20, $10, $08, $04, $02, $01
+
+dt_nextl
+	ldy #0			; next line
+	lda (d_lp),y
+	tax
+	iny
+	lda (d_lp),y
+	stx d_lp
+	sta d_lp+1
+	jmp dt_line
+; end: Neo-only = rule 1 / $C000 code hit, or a PATCH_AB hit without MEM RESERVE and without a reservation
+dt_end	lda d_flg
+	bmi dt_neo
+	and #$41
+	cmp #$40
+	bne dt_ultra
+	lda u38_umem_lo+1	; reservation active?
+	cmp #$a0
+	bne dt_ultra
+	lda u38_umem_lo
+	bne dt_ultra
+dt_neo	jsr b4_big
+	sec
+	rts
+dt_ultra
+	clc
+	rts
+; A = 1 if the program is too large for TSB Neo (VARTAB > $8000 or VARTAB - TXTTAB > 30,719), else 0
+b4_big	ldx $2e
+	cpx #$80
+	bcc +
+	bne dt_big
+	ldx $2d
+	bne dt_big
++	sec
+	lda $2d
+	sbc $2b
+	tax
+	lda $2e
+	sbc $2c
+	cmp #>30720
+	bcc +
+	bne dt_big
+	cpx #<30720
+	bcs dt_big
++	lda #0
+	rts
+dt_big	lda #1
+	rts
+
+; =============================================================================
+; MEM RESERVE n (B4's provisional reserve command; decision 8's command comes with the Ultra memory feature):
+; the first n bytes of $A000-$BFFF (0..8192) become the machine-code reserve, 0 ends it. From bank 3's befmem
+; (Y = 1: the byte after MEM's number byte is " " or "R"). Anything else: TSB Neo's MEM.
+u38_memres
+-	lda (progz),y
+	iny
+	cmp #$20
+	beq -
+	dey
+	ldx #0
+-	lda (progz),y
+	cmp b4_texts + w_res,x
+	bne mr_neo
+	iny
+	inx
+	cpx #7
+	bne -
+	dey			; progz to the last letter, then CHRGET
+	tya
+	clc
+	adc progz
+	sta progz
+	bcc +
+	inc progz+1
++	jsr $0073
+	jsr b4_frmnum
+	jsr b4_getadr		; $14/$15 (A = high, Y = low)
+	cmp #$20		; > 8192: ?ILLEGAL QUANTITY
+	bcc +
+	bne mr_iq
+	cpy #0
+	bne mr_iq
++	clc
+	adc #$a0
+	sty u38_umem_lo
+	sta u38_umem_lo+1
+	jmp b4_endsmb
+mr_iq	ldx #$0e
+	jmp ($0300)
+mr_neo	ldy #1
+	jmp b4_memnrml
+
+; =============================================================================
+; LOAD (decision 3a/3b), from bank 2's sysload. Before: u38_ldpre reads the start address of a secondary-address-1
+; file (two header bytes through OPEN/CHKIN/CHRIN on file 127; JiffyDOS's fast load does not call ISTOP, so this is
+; the way that works on every KERNAL). After the KERNAL's LOAD: u38_ldpost reserves the loaded part of
+; $A000-$BFFF and applies the LOAD-time Neo-only rules, then returns to the LOAD's caller in BASIC state.
+; A = 0 LOAD / 1 VERIFY; u38_ldaddr = 1 when TSB's LOAD name,dev,sa,addr gave the address ($C3/$C4).
+u38_ldpre
+	php
+	pha
+	sta u38_ldver
+	lda #0
+	sta u38_ldst+1		; start unknown
+	lda u38_ldver
+	bne lpr_x		; VERIFY: nothing
+	lda $b9
+	bne lpr_sa1
+	lda u38_ldaddr		; SA 0: BASIC program (relocated): nothing; TSB's LOAD with an address: $C3/$C4
+	beq lpr_x
+	lda $c3
+	sta u38_ldst
+	lda $c4
+	sta u38_ldst+1
+lpr_x	pla
+	plp
+	rts
+lpr_sa1	lda $ba			; tape and other devices < 8: nothing
+	cmp #8
+	bcc lpr_x
+	ldx #5			; keep the LOAD's file parameters ($b7-$bc)
+-	lda $b7,x
+	sta u38_ldsv,x
+	dex
+	bpl -
+	lda #$7f		; OPEN 127,dev,0,name
+	ldx $ba
+	ldy #0
+	jsr $ffba
+	jsr $ffc0
+	bcs lpr_rs		; (not opened: a file 127 of the program's stays open)
+	ldx #$7f
+	jsr $ffc6
+	bcs lpr_cl
+	jsr $ffcf
+	sta d_t1
+	jsr $ffcf
+	tax
+	lda $90			; read error / no file: start unknown
+	and #$83
+	bne lpr_cl
+	lda d_t1
+	sta u38_ldst
+	stx u38_ldst+1
+lpr_cl	jsr $ffcc
+	lda #$7f
+	jsr $ffc3
+lpr_rs	ldx #5
+-	lda u38_ldsv,x
+	sta $b7,x
+	dex
+	bpl -
+	lda #0
+	sta $90
+	beq lpr_x
+
+u38_ldpost
+	bcs lp_x0		; LOAD error: nothing to check
+	php
+	pha
+	txa
+	pha
+	tya
+	pha
+	lda u38_ldst+1
+	beq lp_x		; start unknown (BASIC program, tape, VERIFY)
+	jsr lp_neo		; the Neo-only rules first (the reservation below changes the AB exemption)
+	jsr lp_resv
+lp_x	pla
+	tay
+	pla
+	tax
+	pla
+	plp
+lp_x0	jmp ev_ret
+; reservation: [start, end) meets $A000-$BFFF -> reserved up to min(end, $C000) (from $A000, decision 8)
+lp_resv	lda u38_ldst+1
+	cmp #$c0
+	bcs ++			; starts at/above $C000
+	lda $af
+	cmp #$a0
+	bcc ++			; ends below $A000
+	bne +
+	lda $ae
+	beq ++			; ends at $A000
++	ldx $ae
+	lda $af
+	cmp #$c0
+	bcc +
+	ldx #0			; min(end, $C000)
+	lda #$c0
++	cpx u38_umem_lo		; more than reserved so far?
+	pha
+	sbc u38_umem_lo+1
+	pla
+	bcc ++
+	stx u38_umem_lo
+	sta u38_umem_lo+1
+++	rts
+; LOAD-time rules: start in NEO8, or in PATCH_AB (no reservation, no MEM RESERVE in the program); rule 2: a JSR or
+; JMP in the loaded bytes to a CODE8 label. Not for a file at $0801 (a BASIC program loaded with ,1).
+lp_neo	lda u38_ldst
+	sta d_vl
+	ldx u38_ldst+1
+	stx d_vh
+	cpx #$08
+	bne +
+	cmp #$01
+	bne +
+	rts
++	cpx #$80
+	bcc lp_ab
+	cpx #$a0
+	bcs lp_ab
+	lda #<b4_neo8
+	ldx #>b4_neo8
+	jsr dt_bit
+	bcc lp_ab
+	jmp lp_warn
+lp_ab	jsr dt_inpab
+	bcc lp_r2
+	lda u38_umem_lo+1	; reservation active?
+	cmp #$a0
+	bne lp_r2
+	lda u38_umem_lo
+	bne lp_r2
+	jsr u38_detect		; MEM RESERVE in the program? (d_flg bit 0)
+	lda d_flg
+	lsr
+	bcs lp_r2
+	jmp lp_warn
+lp_r2	lda u38_ldst		; rule 2: d_p from start to end - 3
+	sta d_p
+	lda u38_ldst+1
+	sta d_p+1
+lp_r2b	lda d_p			; d_p + 2 < end?
+	clc
+	adc #2
+	tax
+	lda d_p+1
+	adc #0
+	cpx $ae
+	sbc $af
+	bcs lp_nx
+	jsr lp_rd		; opcode
+	cmp #$20
+	beq +
+	cmp #$4c
+	bne lp_r2n
++	inc d_p			; (d_p + 1, + 2: the operand; d_p is put back below)
+	bne +
+	inc d_p+1
++	jsr lp_rd
+	sta d_vl
+	inc d_p
+	bne +
+	inc d_p+1
++	jsr lp_rd
+	sta d_vh
+	lda d_p
+	bne +
+	dec d_p+1
++	dec d_p
+	lda d_p
+	bne +
+	dec d_p+1
++	dec d_p
+	lda d_vh
+	cmp #$80
+	bcc lp_r2n
+	cmp #$a0
+	bcs lp_r2n
+	lda #<b4_code8
+	ldx #>b4_code8
+	jsr dt_bit
+	bcc lp_r2n
+	jmp lp_warn
+lp_r2n	inc d_p
+	bne lp_r2b
+	inc d_p+1
+	bne lp_r2b
+lp_nx	rts
+lp_warn	jsr b4_big		; Neo-only: the warning (RUN after the switch only in program mode)
+	ldx $3a
+	inx
+	beq +
+	ldx #1
++	jmp u38_warn
+; one loaded byte at d_p (RAM under the ROMs and I/O too: u38_mempeek's way for $A000-$FFFF)
+lp_rd	lda d_p+1
+	cmp #$a0
+	bcc +
+	cmp #$c0
+	bcc ++
+	cmp #$d0
+	bcs ++
++	ldy #0
+	lda (d_p),y
+	rts
+++	lda d_p
+	sta $14
+	lda d_p+1
+	sta $15
+	ldy #0
+	jsr u38_mempeek_raw
+	tya
+	ldy #0
+	rts
+
+; =============================================================================
+; texts (one page; offsets with b4_print); the source runs under !ct pet: lower-case letters are PETSCII $41-$5A
+b4_texts
+u38_scr1 = * - b4_texts
+	!byte $93, $0d
+	!text "     *** commodore 64 tsb ultra ***", $0d, $0d
+	!text " 64k ram system ", 0
+u38_scr2 = * - b4_texts
+	!text " basic bytes free", $0d
+	!text "      ", 0
+u38_scr3 = * - b4_texts
+	!text " ultra memory bytes free", $0d, 0
+w_txt1 = * - b4_texts
+	!byte $0d
+	!text "this program seems to be written to run only in tsb neo.", 0
+w_txt2 = * - b4_texts
+	!text " start tsb neo? (y/n) ", 0
+w_big = * - b4_texts
+	!text " it is too large for tsb neo.", $0d, 0
+w_res = * - b4_texts
+	!text "reserve"
+!if * - b4_texts > 255 { !error "b4.a: texts longer than a page" }
+
+	!src "b4data.a"

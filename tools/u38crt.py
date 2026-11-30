@@ -7,6 +7,7 @@ Bank map (EasyFlash, 8K chips):
   ROML 0-2    TSB Neo 2.60.228 launcher + image (as the v0.1 CRT): GO NEO
   ROMH 1-4    TSB parts A-D (each at $A000 + its thunks, data copies; common block at COMMON_AT)
   ROML 3      Ultra launcher (CBM80) with the $C000-$CFFF RAM image and the RAM core
+  ROML 4      TSB Neo launcher that keeps the program (B4.3, the Neo-only warning's Y)
 """
 import os, re, subprocess, sys
 
@@ -15,6 +16,7 @@ import mkcrt, u38gen  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAUNCH_BANK = 3
+KEEP_BANK = 4         # B4.3: TSB Neo launcher that keeps the program (additions/easyflash/ef_launcher.a, NEO_KEEP)
 
 
 def labels(p):
@@ -82,6 +84,13 @@ def main(a):
     roml = {i // 0x2000: roml_neo[i:i + 0x2000] for i in range(0, len(roml_neo), 0x2000)}
     assert max(roml) < LAUNCH_BANK
     roml[LAUNCH_BANK] = open(os.path.join(bd, "launcher.bin"), "rb").read()
+    # B4.3: ROML bank 4 = the v0.1 launcher built with NEO_KEEP (switch to TSB Neo keeping the program)
+    lr, ln = labels(os.path.join(ROOT, "build/ef_roml.lbl")), labels(os.path.join(ROOT, "build/tsbneo_disk.lbl"))
+    subprocess.check_call([acme, "-f", "plain", "-DNEO_KEEP=1", "-DNEO_MAINPRG=%d" % lr["mainprg"],
+                           "-DNEO_DSCBMOUT=%d" % ln["dscbmout"], "-o", os.path.abspath(os.path.join(bd, "neo_keep.bin")),
+                           "-l", os.path.abspath(os.path.join(bd, "neo_keep.lbl")), "ef_launcher.a"],
+                          cwd=os.path.join(ROOT, "additions/easyflash"))
+    roml[KEEP_BANK] = open(os.path.join(bd, "neo_keep.bin"), "rb").read()
     romh[0] = open(os.path.join(bd, "boot.bin"), "rb").read()
     roml = {k: v + b"\xff" * (0x2000 - len(v)) for k, v in roml.items()}
     assert all(len(v) == 0x2000 for v in list(roml.values()) + list(romh.values())), [(k, len(v)) for k, v in romh.items()]

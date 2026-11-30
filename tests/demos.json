@@ -1310,7 +1310,7 @@
    ]
   },
   {
-   "name": "NEO\u00c2\u00ccISTER 1.03",
+   "name": "NEOÂÌISTER 1.03",
    "id": "neoblister",
    "kind": "tool",
    "steps": [
@@ -1380,12 +1380,6 @@
     {
      "stable": 120
     }
-   ],
-   "known": [
-    {
-     "crt": "(?i)(u38|ultra).*",
-     "why": "TSB Ultra: EXT.INST/EXT.MAP (loaded to $CA00/$CB00) call TSB Neo's code at $80D2/$8C34/$8E2A (endsmb, sgetbytc, incbasbz), BASIC RAM in Ultra: Neo-only, for the B4.4 detector (reports/B3-port.md)"
-    }
    ]
   },
   {
@@ -1400,6 +1394,15 @@
      "expect": [
       "end proc w/o exec  error in 8891"
      ]
+    }
+   ],
+   "intended": [
+    {
+     "crt": "(?i)(u38|ultra).*",
+     "caps": [
+      "01_final"
+     ],
+     "why": "TSB Neo after the switch from Ultra (B4.3): OLD-AT does not clear the screen, and TSB Neo's start screen after the switch has no LOAD/SEARCHING/LOADING lines (the program was already in memory), so the same error line stands higher; colours and VIC as in TSB Neo"
     }
    ]
   },

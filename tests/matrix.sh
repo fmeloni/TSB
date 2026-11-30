@@ -23,16 +23,8 @@ MODE=${1:-change}; CRT=${2:-build/TSBneo.crt}; J=${JOBS:-6}
 # disk-heavy subset: LOAD/SAVE/VERIFY, DIR, DISK, file I/O, SHOW DRIVES, programs that load data or extensions
 DISK_CMDS="v2_io tsb_disk tsb_session tsb_overlays tsb_misc"
 DISK_DEMOS="show_drives dirselect_dmo img_viewer_koala writeimages2reu neoblister extinstaller mayhem_dmo"
-# TSB Ultra CRTs (build/u38*.crt): the demo suite runs the Ultra set only (tests/detector/expected_ultra38.json, set
-# "ultra"); the Neo-only programs run in TSB Neo after the warning (covered by the TSB Neo CRT runs)
-ULTRA_DEMOS="fontdemo2_dmo draw_dmo img_viewer_koala img_viewer_artstudio insert_dmo center_dmo digits_dmo bflash
-  blink_dmo curtain_dmo colorcombi_dmo fade_dmo design3_dmo oblique_dmo check_detect_sprites check_detect_background
-  switchscreen_dmo do_test_dmo do_test_fixed show_drives dirselect_dmo writeimages2reu sound1_dmo sound2_dmo
-  music1_wtext_dmo music2_3voic_dmo music3triplt_dmo taco extinstaller"
-ULTRA=0; case $(basename "$CRT" .crt) in u38*|ultra*) ULTRA=1;; esac
-if [ $ULTRA = 1 ]; then
-  DISK_DEMOS=$(for d in $DISK_DEMOS; do [[ " $(echo $ULTRA_DEMOS) " == *" $d "* ]] && echo -n "$d "; done)
-fi
+# TSB Ultra CRTs (build/u38*.crt) run the whole demo suite too (B4.5): the Ultra set directly, the Neo set after the
+# Neo-only warning (the harness answers Y and follows the run into TSB Neo; tests/detector/expected_ultra.json)
 OLDNTSC="oldntsc-stock-stock oldntsc-jiffy-stock oldntsc-stock-jiffy oldntsc-jiffy-jiffy"
 ALL=${MACHINES:-"pal-stock-stock ntsc-stock-stock pal-jiffy-stock ntsc-jiffy-stock pal-stock-jiffy ntsc-stock-jiffy pal-jiffy-jiffy ntsc-jiffy-jiffy"}
 LOGDIR=build/matrix/$(basename "$CRT" .crt); mkdir -p "$LOGDIR"
@@ -48,7 +40,6 @@ run() {  # run <machine> <suite: demos|commands> [ids...]
   fi
   local sc=() log=$LOGDIR/$m.$suite${1:+-subset}.log
   [ $suite = commands ] && sc=(--scenarios tests/commands.json --golden tests/golden/commands)
-  if [ $suite = demos ] && [ $ULTRA = 1 ] && [ $# = 0 ]; then set -- $ULTRA_DEMOS; log=$LOGDIR/$m.$suite.log; fi
   python3 tools/demo_capture.py check --crt "$CRT" "${sc[@]}" -j $J --video $video --kernal $kernal --dos $dos "$@" > "$log" 2>&1
   local rc=$? n=$(grep -cE '^(PASS|FAIL|ERROR|KNOWN) ' "$log") p=$(grep -c '^PASS ' "$log") k=$(grep -c '^KNOWN ' "$log")
   summary+=$(printf "\n%-18s %-9s %s  %d/%d pass%s" "$m" "$suite${1:+ (subset)}" "$([ $rc = 0 ] && echo PASS || echo FAIL)" \
@@ -70,7 +61,8 @@ spike38() {  # spike38 <machine>: tests/u38_spike.py
   local kernal=${rest%-*} dos=${rest#*-} log=$LOGDIR/$1.u38_spike.log
   if [[ $m == *jiffy* ]] && [ ! -f "${JIFFY_KERNAL:-corpus/roms/JiffyDOS_C64/JiffyDOS_C64_6.01.bin}" ]; then return; fi
   { python3 tests/u38_spike.py --video $video --kernal $kernal --dos $dos &&
-    python3 tests/u38_ultra_ram.py --video $video --kernal $kernal --dos $dos; } > "$log" 2>&1; local rc=$?
+    python3 tests/u38_ultra_ram.py --video $video --kernal $kernal --dos $dos &&
+    python3 tests/u38_b4.py -j $J --video $video --kernal $kernal --dos $dos; } > "$log" 2>&1; local rc=$?
   summary+=$(printf "\n%-18s %-9s %s" "$m" u38_spike "$(grep -E '^(PASS|FAIL)' "$log" | tr '\n' ' ')")
   [ $rc = 0 ] || { fails=$((fails + 1)); grep FAIL "$log" | sed "s/^/    $m: /"; }
 }

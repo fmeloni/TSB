@@ -1,0 +1,9 @@
+; B4.4 test (tests/u38_b4.py): machine code for $A000, loaded with LOAD"B4MC",8,1 (LOAD reserves $A000-$A013).
+; SYS 40960: $033C = 42; SYS 40976 ($A010, TSB Neo's label mvit0, Ultra memory in TSB Ultra): $033D + 1.
+	* = $a000
+	lda #42
+	sta $033c
+	rts
+	!fill $a010 - *, $ea
+	inc $033d
+	rts

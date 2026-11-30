@@ -255,7 +255,10 @@ def wait_stable(v, frames, maxf, ignore=(), mask=(), step=10, until_end=False, c
     st = None
     while used < maxf:
         v.frames(step); used += step
-        st = grab(v, mask); d = st.digest(ignore)
+        st = grab(v, mask)
+        if neo_warning(st):                 # B4.5: Ultra's Neo-only warning (e.g. at a LOAD): Y, on in TSB Neo
+            answer_neo(v); last, same = None, 0; continue
+        d = st.digest(ignore)
         if d != start: changed = True
         if not changed or busy(v) or (until_end and not direct_mode(v, st)) or \
                 (until and not re.search(until, st.text(), re.I)): d = None
@@ -297,6 +300,32 @@ def neo_look(v):
     v.poke(0xD018, [s["d018"]], "io"); v.poke(0xD020, [s["d020"]], "io"); v.poke(0xD021, [s["d021"]], "io")
 
 
+def neo_warning(st):
+    """Ultra CRTs: the Neo-only warning waiting for Y/N (B4.4) is on the screen."""
+    return NEO_LOOK and re.search(r"start tsb neo\? \(y/n\) *$", st.text().rstrip(), re.I | re.M) is not None
+
+
+def answer_neo(v):
+    """Answer Ultra's Neo-only warning with Y: TSB Neo boots, gets the program back and RUNs it (B4.3); follow it
+    there (BASIC's main loop is TSB Neo's now)."""
+    v.neo_switch = "run" if v.mem(0x3A, 0x3A, "ram")[0] == 0xFF else "load"   # (at RUN: direct mode still)
+    v.watch = None
+    v.type("y")
+    if not v.run_until(0xA871, 6000): raise RuntimeError("TSB Neo did not RUN the program after the switch")
+    imain = int.from_bytes(v.mem(0x0302, 0x0303, "cpu"), "little")
+    v.watch = {imain: 0}
+
+
+def run_started(v):
+    """After typing RUN: BASIC's RUN handler ($A871) reached; on an Ultra CRT a Neo-only program first shows the
+    warning, which gets Y (B4.5)."""
+    for _ in range(120):
+        if v.run_until(0xA871, 50): return
+        if neo_warning(grab(v)):
+            answer_neo(v); return
+    raise RuntimeError("program did not start (RUN not reached)")
+
+
 def load_and_run(v, raw_name, first=True):
     """(Wait for READY. at boot,) LOAD the program and RUN it; returns once BASIC's RUN handler ($A871) runs."""
     if first:
@@ -304,7 +333,7 @@ def load_and_run(v, raw_name, first=True):
         if NEO_LOOK: neo_look(v)
     v.watch = None
     v.type(b'LOAD"' + raw_name + b'",8\rRUN\r')
-    if not v.run_until(0xA871, 6000): raise RuntimeError("program did not start (RUN not reached)")
+    run_started(v)
     imain = int.from_bytes(v.mem(0x0302, 0x0303, "cpu"), "little")
     v.watch = {imain: 0}
 
@@ -321,7 +350,7 @@ def inject_and_run(v, path):
     for z in (0x2D, 0x2F, 0x31): v.poke(z, [end & 255, end >> 8], "ram")
     v.watch = None
     v.type("run\r")
-    if not v.run_until(0xA871, 6000): raise RuntimeError("program did not start (RUN not reached)")
+    run_started(v)
     imain = int.from_bytes(v.mem(0x0302, 0x0303, "cpu"), "little")
     v.watch = {imain: 0}
 
@@ -388,7 +417,8 @@ def run_scenario(sc, crt, d64, outdir=None):
                     sc.get("expect", []) + ([] if "cap" in last else last.get("expect", []))))
     printed = open(prn, "rb").read() if prn and os.path.exists(prn) else (b"" if prn else None)
     if tmp: shutil.rmtree(tmp, ignore_errors=True)
-    res = {"checkpoints": cps, "log": log, "frames": frames, "error": err, "sid": sid, "printer": printed}
+    res = {"checkpoints": cps, "log": log, "frames": frames, "error": err, "sid": sid, "printer": printed,
+           "neo_switch": getattr(v, "neo_switch", None)}
     if outdir: write_golden(outdir, sc, res)
     return res
 
@@ -485,8 +515,18 @@ def cp_golden(sc, gdir, cp):
     return cp_goldens(sc, gdir, cp)[0]
 
 
+def neo_set(sc):
+    """B4.5: True if the scenario's program is in the Neo set of TSB Ultra's detector (tests/detector/expected_ultra.json):
+    on an Ultra CRT it must get the warning and run in TSB Neo; every other program must run without it."""
+    e = json.load(open(os.path.join(ROOT, "tests/detector/expected_ultra.json")))
+    n = sc.get("name")
+    return bool(n) and e.get(n, {}).get("set") in ("neo", "system")
+
+
 def compare(sc, res, gdir):
     bad = [res["error"]] if res["error"] else []
+    if NEO_LOOK and res.get("neo_switch") and not neo_set(sc): bad.append("unexpected Neo-only warning (%s)" % res["neo_switch"])
+    if NEO_LOOK and neo_set(sc) and not res.get("neo_switch") and not res["error"]: bad.append("no switch to TSB Neo")
     bad += text_problems(sc, res)
     want = sorted(x for x in os.listdir(gdir) if os.path.isdir(os.path.join(gdir, x))) if os.path.isdir(gdir) else []
     got = [cp_dir(i, c[0]) for i, c in enumerate(res["checkpoints"])]
