@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Phase B2.2: pack the Ultra flash spike CRT from the flash build (tools/u38gen.py flash + ACME).
 
-Usage: u38crt.py <builddir> <out.crt>
+Usage: u38crt.py [--subtype 1] <builddir> <out.crt>
 Bank map (EasyFlash, 8K chips):
   ROMH 0      Ultimax boot (additions/ultra38/ef_boot38.a)
   ROML 0-2    TSB Neo 2.60.228 launcher + image (as the v0.1 CRT): GO NEO
@@ -26,6 +26,9 @@ def labels(p):
 
 
 def main(a):
+    subtype = 0
+    if "--subtype" in a:      # 1: "REU-aware EasyFlash ($DF00-$DF1F not used)" (CRT header $1A, 1541 Ultimate docs)
+        i = a.index("--subtype"); subtype = int(a[i + 1]); a = a[:i] + a[i + 2:]
     bd, out = a[0], a[1]
     L = labels(os.path.join(bd, "img.lbl"))
     import json
@@ -35,12 +38,19 @@ def main(a):
     R = lambda real, n: img[real - base:real - base + n]
     common = R(0x0400, L["common_end"] - L["common_start"])
     romh = {}
-    for k, s, e, b in u38gen.PARTS:
+    def ranges(k, base):      # (pseudo address, bytes) of each range of part k, checked to follow each other
+        out, at, n = [], base, 0
+        while "part%s_r%d" % (k, n) in L:
+            real, ln = L["part%s_r%d" % (k, n)], L["part%s_r%d_end" % (k, n)] - L["part%s_r%d" % (k, n)]
+            assert L["part%s_p%d" % (k, n)] == at and L["part%s_p%d_end" % (k, n)] == at + ln, (k, n)
+            out.append((at, R(real, ln))); at += ln; n += 1
+        assert at == L["part%s_end" % k], k
+        return out
+    for k, b in u38gen.part_keys():
         if not b: continue
         bank = bytearray(b"\xff" * 0x2000)
-        n = L["part%s_end" % k] - 0xA000                     # part code at $A000 (assembled at real part<k>_real)
-        assert L["part%s_real_end" % k] - L["part%s_real" % k] == n, k
-        bank[0:n] = R(L["part%s_real" % k], n)
+        for at, data in ranges(k, 0xA000): bank[at - 0xA000:at - 0xA000 + len(data)] = data
+        n = L["part%s_end" % k] - 0xA000
         xs, xe = L["%s_x_start" % k], L["%s_x_end" % k]
         assert xs == 0xA000 + n, (k, hex(xs), n)
         bank[xs - 0xA000:xe - 0xA000] = R(L["%s_x_real" % k], xe - xs)
@@ -50,20 +60,20 @@ def main(a):
     # or hold Ultra's RAM code: part S and the helpers at $C750-$C9CE
     ram = bytearray(R(0xC000, 0x1000))
     ram[0x750:0x9CF] = bytes(0x9CF - 0x750); ram[0xC00:0xFFB] = bytes(0xFFB - 0xC00)
-    ns = L["partS_end"] - u38gen.U38_C7_AT
-    ram[0x750:0x750 + ns] = R(L["partS_real"], ns)
+    for at, data in ranges("S", u38gen.U38_C7_AT): ram[at - 0xC000:at - 0xC000 + len(data)] = data
     nc = L["c7_end"] - L["c7_start"]
     ram[L["c7_start"] - 0xC000:L["c7_start"] - 0xC000 + nc] = R(0x0E00, nc)
     open(os.path.join(bd, "ram_c000.bin"), "wb").write(bytes(ram))
     df = R(0x0C00, L["u38_df_end"] - L["u38_df_image"]); ff = R(L["u38_ff_image"], L["u38_ff_end"] - L["u38_ff_image"])
-    # the REU decodes A0-A4 only: copying the core to $df0b+ writes its command register at $df21, $df41, ...;
+    # the REU decodes A0-A4 only: copying the core to $df20+ writes its command register at $df21, $df41, ...;
     # a byte with bits 7 and 4 set there would start a DMA during the copy (the launcher resets the registers after)
-    bad = ["$%04X=$%02X" % (0xDF0B + i, b) for i, b in enumerate(df) if (0xDF0B + i) & 0x1F == 1 and b & 0x90 == 0x90]
+    base = L["u38_df_base"]
+    bad = ["$%04X=$%02X" % (base + i, b) for i, b in enumerate(df) if (base + i) & 0x1F == 1 and b & 0x90 == 0x90]
     if bad: raise SystemExit("u38crt: RAM core byte would start an REU DMA when copied: " + ", ".join(bad))
     open(os.path.join(bd, "df.bin"), "wb").write(df); open(os.path.join(bd, "ff.bin"), "wb").write(ff)
     acme = os.environ.get("ACME", "acme")
     ad = os.path.join(ROOT, "additions/ultra38")
-    subprocess.check_call([acme, "-f", "plain", "-DU38_BEFCOLD=%d" % L["befcold"], "-DU38_DF_LEN=%d" % len(df),
+    subprocess.check_call([acme, "-f", "plain", "-DU38_BEFCOLD=%d" % L["befcold"], "-DU38_DF_AT=%d" % base, "-DU38_DF_LEN=%d" % len(df),
                            "-DU38_FF_LEN=%d" % len(ff), "-o", os.path.abspath(os.path.join(bd, "launcher.bin")),
                            "u38_launcher.a"], cwd=ad)
     subprocess.check_call([acme, "-f", "plain", "-DU38_LAUNCH_BANK=%d" % LAUNCH_BANK, "-o",
@@ -75,9 +85,9 @@ def main(a):
     romh[0] = open(os.path.join(bd, "boot.bin"), "rb").read()
     roml = {k: v + b"\xff" * (0x2000 - len(v)) for k, v in roml.items()}
     assert all(len(v) == 0x2000 for v in list(roml.values()) + list(romh.values())), [(k, len(v)) for k, v in romh.items()]
-    open(out, "wb").write(mkcrt.easyflash("TSB ULTRA", roml, romh))
+    open(out, "wb").write(mkcrt.easyflash("TSB ULTRA", roml, romh, subtype))
     print(f"{out}: ROML banks {sorted(roml)}, ROMH banks {sorted(romh)}; common block {len(common)} bytes at "
-          f"${u38gen.COMMON_AT:04X}; RAM core {len(df)}+{len(ff)} bytes")
+          f"${u38gen.COMMON_AT:04X}; RAM core {len(df)}+{len(ff)} bytes (${base:04X}){'; subtype %d' % subtype if subtype else ''}")
 
 
 if __name__ == "__main__":

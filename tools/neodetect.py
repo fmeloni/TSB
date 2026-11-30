@@ -276,8 +276,162 @@ def main_load(a, check):
     return 1 if bad else 0
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Target "ultra" (B4.4, decision 3 of 29 Nov): the rules TSB Ultra's 6502 detector applies, byte for byte the same
+# walk (tools/u38gen.py, U38_DETECT). TSB Neo's addresses: tools/neolabels.py.
+#   rule 1   a literal anywhere (decimal, $hex, %bin, also in DATA; not in strings, REM or a variable name) whose value is in
+#            NEO8 ($8000-$9FFF: TSB Neo's labels and the corpus patch points); POKE 56,hi or D!POKE 55,addr exempt
+#            hi*256..$9FFF from there on (Ultra-native use of that RAM)
+#   arg      the first argument of PEEK/POKE/WAIT/SYS (also D!PEEK, D!POKE, MEMPEEK) is a literal in PATCH_AB, or a SYS
+#            into TSB Neo's code at $C750-$C9CE/$CC00-$CFFF, or a POKE into $C750-$C9CE; PATCH_AB hits do not count
+#            when the program contains MEM RESERVE (B4's provisional reserve command) or a reservation is active
+#   too large  a flagged program longer than 30,719 bytes or ending at/above $8000: the warning without Y
+# LOAD-time (LOAD with secondary address 1 or an explicit address): rule 2, a JSR/JMP in the loaded bytes to a
+# CODE8 label; or the start address in NEO8, or in PATCH_AB (same exemption as above).
+TOK_PEEK, TOK_POKE, TOK_WAIT, TOK_SYS, TOK_REM = 0xC2, 0x97, 0x92, 0x9E, 0x8F
+TSB_DPOKE, TSB_MEM = 0x54, 0x7A
+
+
+def scan_ultra(prg, reserved=False):
+    """-> dict(neo=bool, too_large=bool, hits=[(line, rule, value)], reserve=bool) for a BASIC program (PRG bytes)."""
+    import neolabels
+    neo8, code8, pab = neolabels.sets()
+    m = prg[2:]; p = 0; hits = []; memtop = 0xA000; reserve = False
+    end = 0x0801
+    while p + 4 <= len(m):
+        if (m[p] | m[p + 1] << 8) == 0: end = 0x0801 + p + 2; break
+        num = m[p + 2] | m[p + 3] << 8
+        q = m.index(0, p + 4); b = m[p + 4:q] + b"\0"; p = q + 1
+        i, last, ctx, dctx, pk = 0, 0, None, False, 0   # pk: POKE 56 state 0 none, 1 first literal 56/55 seen, 2 ","
+        while b[i]:
+            c = b[i]
+            if c == 0x22:                                   # string
+                i += 1
+                while b[i] and b[i] != 0x22: i += 1
+                if b[i]: i += 1
+                last, ctx, pk = 0x22, None, 0; continue
+            if c == 0x64:                                   # TSB keyword: prefix + index byte
+                idx = b[i + 1]; i += 2
+                if idx == TSB_MEM:
+                    j = i
+                    while b[j] == 0x20: j += 1
+                    if bytes(b[j:j + 7]) == b"RESERVE": reserve = True
+                dctx = idx == TSB_DPOKE; last, ctx, pk = 0x64, None, 0; continue
+            if c >= 0x80:
+                i += 1
+                if c == TOK_REM: break
+                ctx = c if c in (TOK_PEEK, TOK_POKE, TOK_WAIT, TOK_SYS) else None
+                if c != TOK_POKE: dctx = False
+                last, pk = c, 0; continue
+            isnum = None
+            if 0x30 <= c <= 0x39 and not (0x41 <= last <= 0x5A or 0x30 <= last <= 0x39):
+                j, v, nd = i, 0, 0
+                while 0x30 <= b[j] <= 0x39 or b[j] == 0x20:
+                    if b[j] != 0x20: v = v * 10 + b[j] - 0x30; nd += 1
+                    j += 1
+                isnum = v if nd <= 5 and v <= 0xFFFF and b[j] not in (0x2E, 0x45) else -1
+                i = j
+            elif c in (0x24, 0x25) and not 0x41 <= last <= 0x5A and (
+                    (c == 0x24 and chr(b[i + 1]) in "0123456789ABCDEF") or (c == 0x25 and b[i + 1] in b"01")):
+                base, j, v, nd = (16 if c == 0x24 else 2), i + 1, 0, 0
+                while (base == 16 and chr(b[j]) in "0123456789ABCDEF") or (base == 2 and b[j] in b"01"):
+                    v = v * base + int(chr(b[j]), 16); nd += 1; j += 1
+                isnum = v if nd <= (4 if base == 16 else 16) else -1
+                i = j
+            if isnum is None:                               # any other character
+                if c not in (0x20, 0x28):                   # (spaces and "(" keep the argument context)
+                    ctx = None
+                    pk = 2 if pk == 1 and c == 0x2C else 0
+                if c != 0x20: last = c
+                i += 1; continue
+            v = isnum; last = 0x30
+            if v < 0: ctx, pk = None, 0; continue
+            if pk == 2:                                     # the value after POKE 56, / D!POKE 55,
+                memtop = min(memtop, v << 8 if pk56 == 56 else v)
+                pk = 0
+            if ctx is not None:
+                if v in pab: hits.append((num, "arg-AB", v))
+                if ctx == TOK_SYS and any(lo <= v <= hi for lo, hi in neolabels.SYS_C): hits.append((num, "arg-C", v))
+                if ctx == TOK_POKE and any(lo <= v <= hi for lo, hi in neolabels.POKE_C): hits.append((num, "arg-C", v))
+                if ctx == TOK_POKE and ((v == 56 and not dctx) or (v == 55 and dctx)): pk, pk56 = 1, v
+                ctx = None
+            if v in neo8 and not memtop <= v <= 0x9FFF: hits.append((num, "rule1", v))
+    ab = [h for h in hits if h[1] == "arg-AB"]
+    neo = any(h[1] != "arg-AB" for h in hits) or (bool(ab) and not reserve and not reserved)
+    size = end - 0x0801
+    return {"neo": neo, "too_large": neo and (size > 30719 or end > 0x8000), "hits": hits, "reserve": reserve,
+            "end": end}
+
+
+def load_ultra(f, reserved=False, reserve_cmd=False):
+    """LOAD-time rules for a file loaded with secondary address 1 (header address): -> list of hits."""
+    import neolabels
+    neo8, code8, pab = neolabels.sets()
+    a = f[0] | f[1] << 8; d = f[2:]; hits = []
+    if a in neo8: hits.append(("start", a))
+    if a in pab and not reserved and not reserve_cmd: hits.append(("start-AB", a))
+    for i in range(len(d) - 2):
+        if d[i] in (0x20, 0x4C) and 0x80 <= d[i + 2] <= 0x9F and (d[i + 1] | d[i + 2] << 8) in code8:
+            hits.append(("rule2", a + i, d[i + 1] | d[i + 2] << 8))
+    return hits
+
+
+def loads_in(prg):
+    """Literal LOAD "name",dev,1 / LOAD "name",dev,sa,addr in a program -> [(line, name)] (as typed: PETSCII)."""
+    import re
+    out = []
+    m = prg[2:]; p = 0
+    while p + 4 <= len(m) and (m[p] | m[p + 1] << 8):
+        num = m[p + 2] | m[p + 3] << 8; q = m.index(0, p + 4); body = bytes(m[p + 4:q]); p = q + 1
+        for x in re.finditer(rb'\x93\s*"([^"]*)"\s*,\s*[^,:]+,\s*([^,:\x00]+)(,\s*[^:\x00]+)?', body):
+            if x.group(3) or x.group(2).strip() == b"1": out.append((num, x.group(1)))
+    return out
+
+
+def main_ultra(a, verbose):
+    """neodetect.py <disk.d64> --target ultra [--check expected.json]: RUN verdict and LOAD-time verdicts of the
+    files each program loads by a literal name (the run-time split of decision 3)."""
+    check = None
+    if "--check" in a:
+        i = a.index("--check"); check = json.load(open(a[i + 1])); a = a[:i] + a[i + 2:]
+    d = open(a[0], "rb").read()
+    files = {}
+    for name, ty, blocks, t, s in tsblist.directory(d):
+        if ty == 2: files[name.lower()] = tsblist.read_file(d, t, s)
+    bad, res = 0, {}
+    for name, f in programs(a[0]):
+        r = scan_ultra(f)
+        lw = []
+        for ln, nm in loads_in(f):
+            g = files.get(nm.decode("latin-1").lower())
+            if g and load_ultra(g, reserve_cmd=r["reserve"]): lw.append(nm.decode("latin-1"))
+        neo = r["neo"] or bool(lw)
+        why = "; ".join(sorted({f"{h[1]} ${h[2]:04X}" for h in r["hits"] if h[1] != "arg-AB" or not r["reserve"]})
+                        + [f"LOAD {x} (rule 2 / start)" for x in lw])
+        res[name] = (neo, why, r)
+        line = f"{'NEO-ONLY' if neo else 'ultra   '} {name:18} {why}" + ("  [too large for TSB Neo]" if r["too_large"] else "")
+        if check is not None:
+            exp = check.get(name)
+            ok = exp is not None and exp["neo_only"] == neo
+            line = ("ok   " if ok else "FAIL ") + line; bad += not ok
+        print(line)
+        if verbose:
+            for h in r["hits"]: print(f"       {h[0]:>5} {h[1]:7} ${h[2]:04X}")
+    if check is not None:
+        t = check.get("_target")
+        if t:
+            for st, want in (("neo", True), ("ultra", False)):
+                got = sum(1 for n, (neo, _, _) in res.items() if check.get(n, {}).get("set") == st and neo == want)
+                if got != t[st]: print(f"FAIL target {st}: {got}, expected {t[st]}"); bad += 1
+            print(f"demos: {t['neo']} Neo-only, {t['ultra']} Ultra (target)")
+        print(f"{sum(r[0] for r in res.values())} flagged, {sum(not r[0] for r in res.values())} not; {bad} mismatch(es)")
+    return 1 if bad else 0
+
+
 def main(a):
     verbose = "-v" in a; as_json = "--json" in a
+    if "--target" in a and a[a.index("--target") + 1] == "ultra":
+        return main_ultra([x for x in a if x not in ("--target", "ultra")], verbose)
     a = [x for x in a if x not in ("-v", "--json")]
     if "--target" in a:
         i = a.index("--target"); set_target(a[i + 1]); a = a[:i] + a[i + 2:]

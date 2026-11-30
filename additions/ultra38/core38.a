@@ -16,8 +16,12 @@
 ;     paths save and restore them, so their handlers may use stubs.
 ;
 ; Pieces (all copied to RAM by u38_install):
-;   $df0b-$dffd  EasyFlash RAM, visible whenever I/O is, cartridge on or off.
-;                $df00-$df0a are never touched (REU registers, TSB Neo's probe).
+;   $df20-$dfff  EasyFlash RAM, visible whenever I/O is, cartridge on or off (Ultra CRT; the B2.1
+;                spike: $df0b-$dffd). $df00-$df1f are never touched: an REU's registers (on the
+;                Ultimate family with the REU-aware CRT, subtype 1), TSB Neo's probe. The REU decodes
+;                A0-A4 only, so in VICE (and with a real REU, which cannot work with a real
+;                EasyFlash anyway) every write here also reaches its registers: bytes written at run
+;                time sit at mirror offsets $0b-$1f (unused registers), code only at the copy.
 ;   $ff40-$fff9  RAM under the KERNAL, for interrupts taken while a helper has the
 ;                KERNAL switched off ($35/$34); CPU vectors $fffa/$fffe in RAM.
 ;
@@ -35,10 +39,15 @@
 ;   U38_COMMON_AT  address of the common block (same in every bank)
 ; -----------------------------------------------------------------------------
 
-	U38_DF		= $df0b
+!ifdef U38_C7_AT {
+	U38_DF		= $df20		; Ultra CRT (B4 decision 1): $df00-$df1f stay free for an REU (Ultimate family)
+	U38_DF_END	= $e000
+} else {
+	U38_DF		= $df0b		; B2.1 speed spike
+	U38_DF_END	= $dffe
+}
 	U38_SIG0	= $a5		; common block signature (cartst)
 	U38_SIG1	= $5c
-	U38_DF_END	= $dffe
 	U38_FF		= $ff40
 	CPU_PORT	= $01
 	EF_BANK		= $de00
@@ -368,22 +377,34 @@ c_nmiret pla
 }
 
 ; -----------------------------------------------------------------------------
-; Part 1: EasyFlash RAM $df0b-$dffd
+; Part 1: EasyFlash RAM $df20-$dfff (B2.1 spike: $df0b-$dffd)
 ; -----------------------------------------------------------------------------
 !macro U38_DF_IMAGE {
 u38_df_image
 !pseudopc U38_DF {
+u38_df_base
+!ifdef U38_C7_AT {
+; TSB state on (cold paths); first, so the variables below land at REU mirror offset $0b
+ton		lda #ST_TSB
+		sta CPU_PORT
+		lda #EF_ON
+		sta EF_CTRL
+		rts
+		!byte 0
+!if <* != $2b { !error "core38: run-time variables must start at REU mirror offset $0b" }
+}
 core_bank	!byte BANK_CORE	; shadow of $de00 (write-only)
 t_a		!byte 0
 t_p		!byte 0
 jv		jmp $0000	; shared jump vector, written by thunks
-
+!ifndef U38_C7_AT {
 ; TSB state on (cold paths)
 ton		lda #ST_TSB
 		sta CPU_PORT
 		lda #EF_ON
 		sta EF_CTRL
 		rts
+}
 
 ; hot entries from the BASIC vectors (BASIC state); A and N/Z pass, C and V pass
 u_igone		pha
@@ -426,6 +447,9 @@ u_cold		pha
 		jsr ton
 		jmp c_cold
 
+!ifdef U38_C7_AT {
+		!byte 0		; (layout: no $df at REU command mirrors $df81/$dfa1; tools/u38crt.py checks)
+}
 ; ROM call, from an RC thunk (stack: caller's bank)
 rc_stub		lda #ST_BASIC
 		sta CPU_PORT
@@ -497,6 +521,9 @@ u_nmix		sta EF_CTRL
 		rti
 }
 
+!ifdef U38_C7_AT {
+		!byte 0		; (layout: no $df at the REU command mirror $dfe1)
+}
 ; return trampoline for handlers that end with rts (TSB functions, ICRNCH): BASIC state
 ev_ret		php
 		sta t_a
@@ -516,6 +543,7 @@ df_ramret	lda #ST_KOFF
 		sta CPU_PORT
 		jmp ram_tail
 
+!ifndef U38_C7_AT {
 ; KERNAL-off helpers for TSB code (pointer $a8, offset Y): read, and
 ; read-modify-write with the operation in k_op (ora/and/eor #imm opcode) and
 ; the operand in A. X, Y kept.
@@ -534,6 +562,7 @@ k_rmw		sta k_op+1	; (k_op itself: opcode, set by the caller)
 k_op		ora #$00
 		sta ($a8),y
 		jmp k_back
+}
 }
 u38_df_end
 !if u38_df_end - u38_df_image > U38_DF_END - U38_DF { !error "core38: EasyFlash RAM part too large: ", u38_df_end - u38_df_image }
@@ -621,4 +650,22 @@ u_igone2	pha
 		lda #EF_ON
 		sta EF_CTRL
 		jmp e_igone2
+; KERNAL-off helpers for TSB code (pointer $a8, offset Y): read, and
+; read-modify-write (here, not in $dfxx: k_op is written at run time) with the operation in k_op (ora/and/eor #imm opcode) and
+; the operand in A. X, Y kept.
+k_rd		lda #ST_KOFF
+		sta CPU_PORT
+		lda ($a8),y
+k_back		pha
+		lda #ST_TSB
+		sta CPU_PORT
+		pla
+		rts
+k_rmw		sta k_op+1	; (k_op itself: opcode, set by the caller)
+		lda #ST_KOFF
+		sta CPU_PORT
+		lda ($a8),y
+k_op		ora #$00
+		sta ($a8),y
+		jmp k_back
 }

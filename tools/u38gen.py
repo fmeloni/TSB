@@ -571,7 +571,12 @@ u38_area_end
 PARTS = [("R", 0xC000, 0xD000, None)]      # flash parts are added by split_parts()
 SPLIT = [(0x8000, 0xA00E, 3), (0xA00E, 0xA539, 1), (0xA67E, 0xC000, 3), (0xC750, 0xC9CF, 1), (0xCC00, 0xCFFB, 1)]
 # ($A000-$A00D belongs to the routine that starts at $9FF4 and runs across Neo's region boundary)
-RAMCODE = [("S", 0xA539, 0xA67E)]          # SCRSV/SCRLD and its DEF/RESTORE: run from RAM
+# SCRSV/SCRLD ($A539-$A67D): only its byte loops run from RAM (part S: ss1-ss5, distr, bloop with port $34); its
+# parameter code (chkstate..befscrsv's header, RESTORE, intro, DEF, chkfchlen, scrrest) is flash, as more ranges of
+# the part before it (B4 decision 2). A part may have several address ranges: they are assembled one after the other
+# at the part's place (!pseudopc chained), so branches between them stay in the part.
+S_RAM = [("ss1", "scrsvrst"), ("distr", "distr+3"), ("bloop", "chkfchlen")]
+S_FLASH = [("chkstate", "ss1"), ("scrsvrst", "distr"), ("distr+3", "bloop"), ("chkfchlen", "befmmob")]
 U38_C7_AT, U38_C7_END = 0xC750, 0xC9CF
 
 
@@ -600,8 +605,28 @@ def split_parts(ins, labels):
         cuts.append(e0)
         for a, b in zip(cuts, cuts[1:]):
             parts.append((next(names), a, b, bank)); bank += 1
-    PARTS = parts + [(k, a, b, None) for k, a, b in RAMCODE] + [("R", 0xC000, 0xD000, None)]
+
+    def ad(x):
+        n, _, off = x.partition("+")
+        return labels[n] + int(off or 0)
+    s_lo = ad(S_FLASH[0][0])
+    pk, pb = [(k, b) for k, a, e, b in parts if e == s_lo][0]       # the part that ends where SCRSV's code starts
+    parts += [(pk, ad(a), ad(e), pb) for a, e in S_FLASH]
+    PARTS = sorted(parts, key=lambda p: p[1]) + [("S", ad(a), ad(e), None) for a, e in S_RAM] + \
+        [("R", 0xC000, 0xD000, None)]
     return PARTS
+
+
+def part_ranges(k):
+    """The address ranges of part k, in address order (index n = range number)."""
+    return sorted([(s, e) for k_, s, e, b in PARTS if k_ == k])
+
+
+def part_keys():
+    """Part names in order of first appearance, with their bank (None: RAM)."""
+    seen = {}
+    for k, s, e, b in PARTS: seen.setdefault(k, b)
+    return list(seen.items())
 
 
 COMMON_AT = 0xB800
@@ -760,6 +785,41 @@ class FlashGen(Gen):
         mg = [i for i in self.ins if L["befmerge"] <= i["addr"] < L["befmerge"] + 12 and i["mn"] == "jsr"
               and i["opnd"] == "merge1"][0]
         lines[mg["line"] - 1] += "\n\tlda #0\t\t; u38 (D-2.0a): secondary address 0, MERGE always appends\n\tsta $b9"
+        # B4 decision 2: SCRSV/SCRLD's parameter code is flash now, its byte loops stay RAM (part S). Flow between them:
+        # befscrld's "bne ss1" (always taken) and befscrsv's fall-through into ss1 become jumps; ss3's "beq bend"
+        # gets its own rts. The bytes TSB Neo modifies in the flash code are RAM variables (u38_skipslo/shi: $20 = JSR
+        # bsout, $2C = skip it; u38_vramhi, u38_bmphi: the high bytes); its stores into the RAM loops stay as they are.
+        def sline(label, k=0):
+            return ln_of(label) - 1 + k
+        n_ = sline("befscrld")
+        while not re.match(r"^\s*bne ss1\b", lines[n_]): n_ += 1
+        lines[n_] = re.sub(r"bne ss1", "jmp ss1\t; u38: ss1 is RAM (part S)", lines[n_])
+        n_ = sline("befscrsv")
+        while not re.match(r"^\s*lda #\$d2\b", lines[n_]): n_ += 1
+        lines[n_] += "\n\tjmp ss1\t\t; u38: (TSB Neo falls through) ss1 is RAM (part S)"
+        for v in ("skipslo", "skipshi"):
+            setline(v, r"^%s\tjsr bsout" % v, "%s\tpha\t\t; u38: TSB Neo patched this jsr into bit (RAM flag)\n"
+                    "\tlda u38_%s\n\tcmp #$2c\n\tpla\n\tbcs +\n\tjsr bsout\n+" % (v, v))
+        setline("vramhi", r"^vramhi\tlda #\$04", "vramhi\tlda u38_vramhi")
+        n_ = sline("bmphi")
+        while not re.match(r"^\+\s*ldx #\$e0\b", lines[n_]): n_ += 1
+        lines[n_] = re.sub(r"ldx #\$e0", "ldx u38_bmphi", lines[n_])
+        n_s = 0
+        for n_ in range(sline("scrsvdef"), sline("befmmob")):
+            t2 = re.sub(r"\b(st[axy])\s+(skipslo|skipshi)\b", r"\1 u38_\2", lines[n_])
+            t2 = re.sub(r"\b(st[axy])\s+(vramhi|bmphi)\+1\b", r"\1 u38_\2", t2)
+            n_s += t2 != lines[n_]; lines[n_] = t2
+        assert n_s == 8, n_s
+        n_ = sline("ss3")
+        while not re.match(r"^\s*beq bend\b", lines[n_]): n_ += 1
+        lines[n_] = lines[n_].replace("beq bend", "beq +\t\t; u38: bend is flash")
+        while not re.match(r"^\s*rts\b", lines[n_]): n_ += 1
+        lines[n_] = "+" + lines[n_]
+        # every branch between parts must be one rewritten above (a branch to another bank or RAM would go wrong)
+        cross = [i for i in self.ins if i["mode"] == "rel" and part_of(i["addr"]) != "other"
+                 and part_of(i["addr"]) != part_of(i["addr"] + 2 + (i["val"] - 256 if i["val"] >= 128 else i["val"]))]
+        bad = [(hex(i["addr"]), i["src"]) for i in cross if re.search(r"\b(bne ss1|beq bend)\b", i["src"]) is None]
+        assert not bad, ("branches between parts", bad)
         # MEMPEEK and the REU DMA trigger switch the KERNAL (and the ROMs) off around one access: RAM helpers
         n0 = ln_of("fnmempeek")
         blk = [i for i in self.ins if L["fnmempeek"] < i["addr"] < L["fnmempeek"] + 20]
@@ -964,28 +1024,37 @@ class FlashGen(Gen):
         def first_line(addr):     # the line after the previous byte's line (labels and comments go along)
             return max([r[0] for r in self.rows if r[1] < addr] or [0]) + 1
         marks = collections.defaultdict(list)
-        for k, s_, e, b in code_parts:
-            if k != "A": marks[first_line(s_)].append(("open", k, b))
-            marks[first_line(e)].append(("close", k, b))
+        rno, nr = {}, collections.Counter()
+        for p_ in code_parts: rno[p_] = nr[p_[0]]; nr[p_[0]] += 1
+        for p_ in code_parts:
+            k, s_, e, b = p_; n = rno[p_]
+            if not (k == "A" and n == 0): marks[first_line(s_)].append(("open", k, b, n))
+            marks[first_line(e)].append(("close", k, b, n))
         # real addresses: the flash parts are assembled from real $5000 on (their real place does not matter, only
         # their bytes); TSB Neo's data at $C000-$CFFF keeps its exact addresses; the two flash parts from Neo's $C000
         # area get real slots at $A000/$A800 and the data after them goes on at its Neo address
         inr = {k: (s_ >= 0xC000) for k, s_, e, b in code_parts}
         slot = iter([0xA000, 0xA800, 0xB000])
         ends = {k: e for k, s_, e, b in code_parts}
+        # labels per range n: part<k>_r<n> / _r<n>_end real, part<k>_p<n> / _p<n>_end pseudo; part<k>_real (first
+        # range), part<k>_end and part<k>_real_end (last range) as for a one-range part
         outl = []
         for i, el in enumerate(lines):
-            for kind, k, b in sorted(marks.get(i + 1, []), key=lambda x: x[0] == "open"):
+            for kind, k, b, n in sorted(marks.get(i + 1, []), key=lambda x: x[0] == "open"):
+                last = n == nr[k] - 1
                 if kind == "close":
-                    outl.append("part%s_end\n}\npart%s_real_end" % (k, k))
+                    outl.append("part%s_p%d_end\n%s}\npart%s_r%d_end%s" % (
+                        k, n, "part%s_end\n" % k if last else "", k, n, "\npart%s_real_end" % k if last else ""))
                     if inr[k]: outl.append("\t* = $%04x\t; TSB Neo's data goes on at its address" % ends[k])
                 else:
                     if inr[k]: outl.append("\t* = $%04x\t; real slot of part %s" % (next(slot), k))
-                    outl.append("part%s_real\n!pseudopc %s {\t; part %s%s" % (k, "$a000" if b else "U38_C7_AT", k,
-                                                                                " (bank %d)" % b if b else " (RAM)"))
+                    base = ("$a000" if b else "U38_C7_AT") if n == 0 else "part%s_p%d_end" % (k, n - 1)
+                    outl.append("%spart%s_r%d\n!pseudopc %s {\t; part %s%s, range %d\npart%s_p%d" % (
+                        "part%s_real\n" % k if n == 0 else "", k, n, base, k,
+                        " (bank %d)" % b if b else " (RAM)", n, k, n))
             if re.match(r"^\s*\*\s*=\s*\$8000", el):
                 outl.append("\t* = $5000\t; u38: real place of the flash parts (labels: !pseudopc)")
-                outl.append("partA_real\n!pseudopc $a000 {\t; part A (bank 1)")
+                outl.append("partA_real\npartA_r0\n!pseudopc $a000 {\t; part A (bank 1)\npartA_p0")
                 continue
             if '!src "memhook.inc"' in el: outl.append("\t* = $c000\t; TSB Neo's $C000-$CFFF at its addresses (RAM)")
             outl.append(el)
@@ -1012,7 +1081,7 @@ class FlashGen(Gen):
         ex = []
         common_r = []
         prevreal = None
-        for k, s_, e, b in PARTS:
+        for k, b in part_keys():
             sect = self.extras(k, b, refs[k])
             if b:
                 ex.append("\n; ---- bank %d extras (part %s)\n\t* = %s\n%s_x_real\n!pseudopc %s_end {\n%s_x_start\n%s\n%s\n"
@@ -1025,7 +1094,7 @@ class FlashGen(Gen):
         open(os.path.join(out, "u38_flash.a"), "w").write(FLASH_TOP)
         open(os.path.join(out, "checks.a"), "w").write("".join(
             '!if %s_x_end > common_start { !error "part %s (bank %d) overflows into the common block" }\n' % (k, k, b)
-            for k, s_, e, b in PARTS if b) + '!if partS_real_end > $c000 { !error "flash parts overflow real $C000" }\n' + '!if %s_x_real_end > $8000 { !error "extras overflow into $8000" }\n' % prevreal + '!if c7_end > $%04x { !error "RAM helpers overflow $C9CE" }\n' % U38_C7_END)
+            for k, b in part_keys() if b) + '!if partS_real_end > $c000 { !error "flash parts overflow real $C000" }\n' + '!if %s_x_real_end > $8000 { !error "extras overflow into $8000" }\n' % prevreal + '!if c7_end > $%04x { !error "RAM helpers overflow $C9CE" }\n' % U38_C7_END)
         import json
         json.dump(PARTS, open(os.path.join(out, "parts.json"), "w"))
         eb = {"IGONE": "sbasbef", "IEVAL": "sgetari", "IERROR": "warmstart", "IMAIN": "sloop", "ICRNCH": "tokenize",
@@ -1275,6 +1344,10 @@ u38_toul3	!byte $2c		; USE: offset of the branch at toul3
 u38_getpktf	!byte $20		; MOB: $60 = getpktf returns at once
 pdot		!byte $36		; PAINT
 pstack		!byte $e6
+u38_skipslo	!byte $20		; SCRSV: $20 = write the start address low byte, $2c = not (DEF)
+u38_skipshi	!byte $20
+u38_vramhi	!byte $04		; SCRSV/SCRLD: video RAM page (text), bitmap page
+u38_bmphi	!byte $e0
 ; Ultra memory ($A000-$BFFF, decision 8): bounds of the free area; the feature comes later
 u38_umem_lo	!word $a000
 u38_umem_hi	!word $c000
@@ -1323,7 +1396,12 @@ SPECIAL = {
     "u38_hsgpatch": "u38_hsgpatch{S}\n\tldx #8\nhp_c{S}\tlda $7a07,x\n\tcmp hp_t{S},x\n\tbne hp_x{S}\n\tdex\n\tbpl hp_c{S}\n"
                     "\tldx #5\nhp_d{S}\tlda $7a31,x\n\tcmp hp_u{S},x\n\tbne hp_x{S}\n\tdex\n\tbpl hp_d{S}\n"
                     "\tlda #<u_igone2\n\tsta $7a08\n\tlda #>u_igone2\n\tsta $7a09\n"
-                    "\tldx #5\nhp_e{S}\tlda hp_v{S},x\n\tsta $7a31,x\n\tdex\n\tbpl hp_e{S}\nhp_x{S}\tclc\n\trts\n"
+                    "\tldx #5\nhp_e{S}\tlda hp_v{S},x\n\tsta $7a31,x\n\tdex\n\tbpl hp_e{S}\n"
+                    # D-2.0b (B4): NTSC ($02a6 = 0): the split screen's delay loop one step (5 cycles) longer, so
+                    # the switch falls into the border (tests/u38_hsg_split.py); PAL and TSB Neo unchanged
+                    "\tlda $02a6\n\tbne hp_x{S}\n\tlda $79ae\n\tcmp #$a2\n\tbne hp_x{S}\n\tlda $79af\n\tcmp #$1b\n"
+                    "\tbne hp_x{S}\n\tlda #$1c\t\t; ldx #$1b -> ldx #$1c\n\tsta $79af\n"
+                    "hp_x{S}\tclc\n\trts\n"
                     "hp_t{S}\t!byte $4c, $eb, $80, $28, $20, $73, $00, $a2, $0f\n"
                     "hp_u{S}\t!byte $20, $79, $00, $4c, $67, $95\n"
                     "hp_v{S}\t!byte $58, $4c, $ae, $a7, $ea, $ea",

@@ -6,7 +6,7 @@
 ; (data, tables and the code that runs there, as in TSB Neo) and the RAM core
 ; ($dfxx, $ffxx) from this bank, then enters TSB's COLD in flash (bank 1, 16K mode,
 ; CPU port $36). COLD sets MEMSIZ $A000 and prints the Ultra start-up screen.
-; Inputs (assembler -D): U38_BEFCOLD (COLD's address in bank 1), U38_DF_LEN, U38_FF_LEN.
+; Inputs (assembler -D): U38_BEFCOLD (COLD's address in bank 1), U38_DF_AT, U38_DF_LEN, U38_FF_LEN.
 ; -----------------------------------------------------------------------------
 
 	* = $8000
@@ -39,9 +39,9 @@ launcher
 	inc $fe
 	dex
 	bne -
-	ldx #U38_DF_LEN - 1	; RAM core: EasyFlash RAM $df0b-
+	ldx #U38_DF_LEN - 1	; RAM core: EasyFlash RAM U38_DF_AT- ($df20)
 -	lda dfimg,x
-	sta $df0b,x
+	sta U38_DF_AT,x
 	dex
 	cpx #$ff
 	bne -

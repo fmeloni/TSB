@@ -1,0 +1,22 @@
+{"_comment": "B4.4 (decision 3 of 29 Nov): synthetic programs for the Ultra Neo-only check at RUN. neo = the warning is expected. Checked against the Python model (tests/detector/run_cases.py, tools/neodetect.scan_ultra) and against TSB Ultra itself in VICE (tests/u38_detect.py).",
+ "cases": [
+  {"id": "mc_a000_sys",          "neo": false, "prg": ["10 IF A=0 THEN A=1:LOAD\"MC\",8,1", "20 SYS 40960:SYS 40976"]},
+  {"id": "reserve_poke_mempeek", "neo": false, "prg": ["10 MEM RESERVE 2048", "20 POKE 41019,1:A=MEMPEEK(41019)"]},
+  {"id": "poke56_ram_8000",      "neo": false, "prg": ["10 POKE 56,128:CLR", "20 FOR I=32768 TO 35391:POKE I,0:NEXT", "30 POKE $8A3F,1:A=PEEK(32768)"]},
+  {"id": "dpoke55_ram_8000",     "neo": false, "prg": ["10 D!POKE 55,32768:CLR", "20 X=PEEK($8A3F)"]},
+  {"id": "ab_label_not_patch",   "neo": false, "prg": ["10 SYS $A010:A=PEEK($A000)"]},
+  {"id": "sys_c000_own_code",    "neo": false, "prg": ["10 SYS $C000:POKE $C000,1"]},
+  {"id": "names_strings_rem",    "neo": false, "prg": ["10 A35391=1:PRINT \"35391 $8A3F\"", "20 REM 35391 $8A3F"]},
+  {"id": "float_not_literal",    "neo": false, "prg": ["10 A=35391.5:B=3.5391E4"]},
+  {"id": "plain_program",        "neo": false, "prg": ["10 PRINT \"HELLO\":FOR I=1 TO 10:NEXT", "20 GOTO 10"]},
+  {"id": "rule1_hex_var",        "neo": true,  "prg": ["10 NL=$8A3F:A=PEEK(NL+1)"]},
+  {"id": "rule1_decimal",        "neo": true,  "prg": ["10 A=35391"]},
+  {"id": "rule1_data",           "neo": true,  "prg": ["10 DATA 1,\"EXT\",$897E"]},
+  {"id": "rule1_binary",         "neo": true,  "prg": ["10 A=%1000101000111111"]},
+  {"id": "rule1_before_poke56",  "neo": true,  "prg": ["10 A=PEEK($8A3F)", "20 POKE 56,128"]},
+  {"id": "patch_ab_poke",        "neo": true,  "prg": ["10 POKE $B903,22"]},
+  {"id": "patch_ab_sys",         "neo": true,  "prg": ["10 SYS $A3EC"]},
+  {"id": "patch_ab_reserved",    "neo": false, "prg": ["10 MEM RESERVE 8192", "20 POKE $B903,22"]},
+  {"id": "sys_neo_c_code",       "neo": true,  "prg": ["10 SYS $C750"]},
+  {"id": "poke_neo_c_code",      "neo": true,  "prg": ["10 POKE $C800,1"]}
+ ]}

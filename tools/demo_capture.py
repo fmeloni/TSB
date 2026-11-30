@@ -459,16 +459,30 @@ def intended(sc, cp):
     "known" to limit it to some machines); those checkpoints are compared with tests/golden/ultra/<golden path>/<cp>
     instead (captured on the Ultra CRT, checked by hand)."""
     m = dict(zip(("video", "kernal", "dos"), vicemon.machine()))
+    k = intended_entry(sc, cp)
+    return k["why"] if k else None
+
+
+def intended_entry(sc, cp):
+    m = dict(zip(("video", "kernal", "dos"), vicemon.machine()))
     for k in sc.get("intended", []):
         if any(m[x] != k[x] for x in ("video", "kernal", "dos") if x in k): continue
-        if re.fullmatch(k["crt"], CRT_NAME) and cp in k["caps"]: return k["why"]
+        if re.fullmatch(k["crt"], CRT_NAME) and cp in k["caps"]: return k
     return None
 
 
-def cp_golden(sc, gdir, cp):
-    if not intended(sc, cp): return os.path.join(gdir, cp)
+def cp_goldens(sc, gdir, cp):
+    """Golden dirs a checkpoint may match: TSB Neo's; for an intended difference the Ultra golden, and with
+    "either": true (timing-dependent results) the Ultra golden or TSB Neo's."""
+    k = intended_entry(sc, cp)
+    if not k: return [os.path.join(gdir, cp)]
     rel = os.path.relpath(os.path.abspath(gdir), os.path.join(ROOT, "tests/golden"))
-    return os.path.join(ROOT, "tests/golden/ultra", rel, cp)
+    u = os.path.join(ROOT, "tests/golden/ultra", rel, cp)
+    return [u, os.path.join(gdir, cp)] if k.get("either") else [u]
+
+
+def cp_golden(sc, gdir, cp):
+    return cp_goldens(sc, gdir, cp)[0]
 
 
 def compare(sc, res, gdir):
@@ -480,8 +494,15 @@ def compare(sc, res, gdir):
     deflt = PARTS + (["vars", "sidregs"] if sc.get("bas") else [])
     parts = [p for p in sc.get("compare", deflt) if p not in sc.get("ignore", [])]
     for i, (label, st, _, _) in enumerate(res["checkpoints"]):
+        tries = [cp_bad(sc, st, parts, gd, got[i]) for gd in cp_goldens(sc, gdir, got[i])]
+        bad += [] if [] in tries else tries[0]
+    return bad + tail_bad(sc, res, gdir)
+
+
+def cp_bad(sc, st, parts, gd, cpname):
+    bad = []
+    if True:
         for k in parts:
-            gd = cp_golden(sc, gdir, got[i])
             f = os.path.join(gd, "vars.txt" if k == "vars" else k + ".bin")
             want, got_ = (open(f, "rb").read() if os.path.exists(f) else b""), getattr(st, k)
             r = os.path.join(gd, "charset.rom.txt")
@@ -491,7 +512,12 @@ def compare(sc, res, gdir):
             if k == "screen" and "rvs" in sc.get("ignore", []):
                 want, got_ = bytes(b & 0x7F for b in want), bytes(b & 0x7F for b in got_)
             if want != got_:
-                bad.append(f"{got[i]}/{k} differs")
+                bad.append(f"{cpname}/{k} differs")
+    return bad
+
+
+def tail_bad(sc, res, gdir):
+    bad = []
     f = os.path.join(gdir, "printer.bin")
     if res.get("printer") is not None:
         want = open(f, "rb").read() if os.path.exists(f) else None

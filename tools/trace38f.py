@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Debug aid for the Ultra flash spike: run a program, stop at a label, single-step and print the last N
-instructions with CPU port and flash bank (core_bank, $DF0B).
+instructions with CPU port and flash bank (core_bank, $DF2B).
 
 Usage: trace38f.py <crt> <img.lbl> <prog.bas> <start label|$addr> [steps] [stop addrs,...] [history]"""
 import collections, re, struct, sys, os
@@ -31,7 +31,7 @@ def main(a):
         why = "steps done"
         for n in range(steps):
             r = v.registers(); pc = r[3]
-            port = v.mem(1, 1, "cpu")[0]; bank = v.mem(0xDF0B, 0xDF0B, "cpu")[0]
+            port = v.mem(1, 1, "cpu")[0]; bank = v.mem(0xDF2B, 0xDF2B, "cpu")[0]
             h.append((pc, port, bank, r[0], r[1], r[2], r[4]))
             if pc in stops: why = "stop address"; break
             if v.mem(pc, pc, "cpu")[0] == 0: why = "BRK"; break

@@ -21,8 +21,9 @@ def chip(bank, addr, data):
     return b"CHIP" + struct.pack(">IHHHH", 16 + BANK, 2, bank, addr, BANK) + data
 
 
-def easyflash(name, roml_banks, romh_banks):
-    hdr = b"C64 CARTRIDGE   " + struct.pack(">IHHBB", 64, 0x0100, 32, 1, 0) + b"\0" * 6
+def easyflash(name, roml_banks, romh_banks, subtype=0):
+    """subtype (CRT header $1A, CRT version 1.01): 1 = REU-aware EasyFlash, $DF00-$DF1F not used (1541 Ultimate)"""
+    hdr = b"C64 CARTRIDGE   " + struct.pack(">IHHBBB", 64, 0x0101 if subtype else 0x0100, 32, 1, 0, subtype) + b"\0" * 5
     hdr += name.encode("ascii")[:32].ljust(32, b"\0")
     out = bytearray(hdr)
     for b in sorted(set(roml_banks) | set(romh_banks)):

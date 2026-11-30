@@ -14,7 +14,7 @@ with vicemon.Vice(crt=crt, timeout=300) as v:
     v.resume(); time.sleep(float(sys.argv[4]) if len(sys.argv) > 4 else 4)
     c = collections.Counter()
     for i in range(400):
-        r = v.registers(); c[(r[3], v.mem(0xDF0B, 0xDF0B, "cpu")[0], v.mem(1, 1, "cpu")[0])] += 1
+        r = v.registers(); c[(r[3], v.mem(0xDF2B, 0xDF2B, "cpu")[0], v.mem(1, 1, "cpu")[0])] += 1
         v.cmd(0x71, struct.pack("<BH", 0, 1)); v.wait_stopped()
     print("SP", hex(r[4]))
     for (pc, b, p), n in sorted(c.items()): print("%04x bank %d port %02x %4d %s" % (pc, b, p, n, ",".join(L.get(pc, [])[:4])))

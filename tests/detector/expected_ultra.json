@@ -1,0 +1,247 @@
+{
+ "_comment": "B4.4 (decision 3 of 29 Nov): expected Neo-only verdicts of TSB Ultra's check at RUN and at LOAD (tools/neodetect.py --target ultra; the same rules as the 6502 detector). set: neo = warns (runs in TSB Neo after Y), ultra = must run in Ultra without a warning, system = the disk's boot loader. 'b1' = the provisional B1 set (expected_ultra38.json).",
+ "_target": {
+  "neo": 15,
+  "ultra": 24
+ },
+ "TSB": {
+  "neo_only": true,
+  "set": "system",
+  "b1": "system",
+  "why": "rule 1 $8082; LOAD TSB.NEO: rule 2 (JSR/JMP into TSB Neo)"
+ },
+ "TSBDEMO.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $862E; rule 1 $8B11; rule 1 $8B12"
+ },
+ "FONTDEMO2.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "TEXT-IN-GFX.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "argument $B903; argument $B912"
+ },
+ "GRAFIKFONTS.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "argument $B34B"
+ },
+ "DRAW.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "IMG VIEWER.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "INSERT.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "CENTER.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "DIGITS.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "(B)FLASH.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "BLINK.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "CURTAIN.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "COLORCOMBI.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "FADE.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "DESIGN3.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "OBLIQUE.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "MAYHEM.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "argument $A5D7; argument $A5DB"
+ },
+ "4FACHZOOM.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $9519"
+ },
+ "CHECK-DETECT.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "SCREENS.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $8B65; rule 1 $9F22"
+ },
+ "SWITCHSCREEN.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "MAP.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $897E; LOAD EXT.MAP: rule 2 (JSR/JMP into TSB Neo)"
+ },
+ "MULTIMAP.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $897E; rule 1 $99CE; rule 1 $99CF; rule 1 $99D0"
+ },
+ "DO-TEST.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "BLOCKCOPY.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "argument $A3EC; rule 1 $87A0"
+ },
+ "SHOW DRIVES.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "DIRSELECT.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "ultra",
+  "why": "LOAD EXT.DIRSELECT: rule 2 (JSR/JMP into TSB Neo)"
+ },
+ "WRITEIMAGES2REU": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "SHOWIMAGESINREU": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "SOUND1.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "SOUND2.DMO": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "ultra",
+  "why": "rule 1 $8A3F"
+ },
+ "MUSIC1-WTEXT.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "MUSIC2-3VOIC.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "MUSIC3TRIPLT.DMO": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "NEOÂÌISTER 1.03": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $897C"
+ },
+ "SMON": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $80DC"
+ },
+ "TACO.TSB": {
+  "neo_only": false,
+  "set": "ultra",
+  "b1": "ultra",
+  "why": ""
+ },
+ "EXTINSTALLER.TSB": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "ultra",
+  "why": "rule 1 $897C; rule 1 $897E; rule 1 $952B"
+ },
+ "OLD-AT.TSB": {
+  "neo_only": true,
+  "set": "neo",
+  "b1": "neo",
+  "why": "rule 1 $8B18; rule 1 $947D"
+ }
+}

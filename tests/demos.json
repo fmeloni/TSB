@@ -785,12 +785,11 @@
    "intended": [
     {
      "crt": "(?i)(u38|ultra).*",
-     "kernal": "stock",
-     "dos": "stock",
+     "either": true,
      "caps": [
       "02_result"
      ],
-     "why": "timing (stock KERNAL and 1541 ROM only; on the JiffyDOS machines Ultra matches Neo's golden): RLOCMOB moves the sprites under interrupt control while BASIC polls the collision register; TSB Ultra runs a few percent slower, so the collision is seen at another step and both sprites stop at other positions (sprite registers only; the result screen is the same)"
+     "why": "timing (either result: Neo's golden or the Ultra one, which one depends on the machine and on Ultra's exact speed): RLOCMOB moves the sprites under interrupt control while BASIC polls the collision register; TSB Ultra runs a few percent slower, so the collision is seen at another step and both sprites stop at other positions (sprite registers only; the result screen is the same)"
     }
    ]
   },
