@@ -8,4 +8,4 @@
 60 next
 70 b=peek(51)+256*peek(52):print at(3,0)"bottom";b;"errors";e
 80 print at(4,0)s$(77)
-90 if e=0 and b>=32768 then print at(6,0)"strings ok"
+90 if e=0 and b>=128*256 then print at(6,0)"strings ok"

@@ -122,7 +122,9 @@ is used; the Classic Simons slot is dropped.
   Neo's CRT, reports/B4-ultra-features.md, commit, push to the fork, STOP.
 - B4 (reports/B4-ultra-features.md): build/u38_spike.crt = TSB Ultra with GO, the Neo-only check at RUN/LOAD, the switch
   to TSB Neo keeping the program, Ultra memory protection; build/u38_reu.crt = the same as REU-aware CRT (subtype 1).
-  Detector split 15 Neo-only / 24 Ultra (tests/detector/expected_ultra.json). Status and results in the report.
+  Detector split 15 Neo-only / 24 Ultra (tests/detector/expected_ultra.json). Demos 44/44 from Ultra, commands 22/22,
+  D4 met (median +4.5% / worst +11.4% PAL), matrix gate PASS on all 8 for both CRTs. Open for Fafa: exempt literal 32768
+  ($8000) from rule 1 (false positive, no effect on the corpus); MEM RESERVE's final keyword.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
