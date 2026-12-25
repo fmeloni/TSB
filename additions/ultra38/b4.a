@@ -46,7 +46,8 @@ b4_endsmb	+FJ endsmb, BK_ENDSMB
 b4_memnrml	+FJ memnrml, BK_MEMNRML
 
 ; =============================================================================
-; Start-up screen (amended 29 Nov): border/background 6, text 15; row 1 banner, row 3 BASIC bytes free
+; Start-up screen (amended 29 Nov, 13 Dec): border/background 6, text 15, lower/upper-case set, C= + SHIFT locked;
+; row 1 banner, row 3 BASIC bytes free
 ; (MEMSIZ - TXTTAB), row 4 Ultra memory bytes free, READY. on row 6. Both numbers computed here.
 u38_banner
 	lda #6
@@ -1067,14 +1068,14 @@ lp_rd	lda d_p+1
 ; texts (one page; offsets with b4_print); the source runs under !ct pet: lower-case letters are PETSCII $41-$5A
 b4_texts
 u38_scr1 = * - b4_texts
-	!byte $93, $0d
-	!text "     *** commodore 64 tsb ultra ***", $0d, $0d
-	!text " 64k ram system ", 0
+	!byte $0e, $08, $93, $0d	; lower/upper-case set, C= + SHIFT locked (Fafa, 13 Dec), clear screen
+	!text "     *** COMMODORE 64 TSB ULTRA ***", $0d, $0d	; capitals = shifted letters
+	!text " 64K RAM SYSTEM ", 0
 u38_scr2 = * - b4_texts
-	!text " basic bytes free", $0d
+	!text " BASIC BYTES FREE", $0d
 	!text "      ", 0
 u38_scr3 = * - b4_texts
-	!text " ultra memory bytes free", $0d, 0
+	!text " ULTRA MEMORY BYTES FREE", $0d, 0
 !ifdef U38_NEOCHECK {
 w_txt1 = * - b4_texts
 	!byte $0d

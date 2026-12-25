@@ -76,6 +76,8 @@ test: build
 	python3 tests/u38_gen.py
 	python3 tests/u38_spike.py --quick --video pal
 	python3 tests/u38_spike.py --quick --video ntsc
+	python3 tests/u38_reset.py --video pal
+	python3 tests/u38_reset.py --video ntsc
 	python3 tests/u38_ultra_ram.py --video pal
 	python3 tests/u38_b4.py protect
 	python3 tests/hw/build.py --check
@@ -86,6 +88,8 @@ test: build
 test-u38: build
 	python3 tests/u38_spike.py --video pal
 	python3 tests/u38_spike.py --video ntsc
+	python3 tests/u38_reset.py --video pal
+	python3 tests/u38_reset.py --video ntsc
 	python3 tests/u38_ultra_ram.py --video pal
 	python3 tests/u38_ultra_ram.py --video ntsc
 	python3 tests/u38_b4.py --video pal

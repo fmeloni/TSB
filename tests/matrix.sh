@@ -62,6 +62,7 @@ spike38() {  # spike38 <machine>: tests/u38_spike.py
   local kernal=${rest%-*} dos=${rest#*-} log=$LOGDIR/$1.u38_spike.log
   if [[ $m == *jiffy* ]] && [ ! -f "${JIFFY_KERNAL:-corpus/roms/JiffyDOS_C64/JiffyDOS_C64_6.01.bin}" ]; then return; fi
   { python3 tests/u38_spike.py --video $video --kernal $kernal --dos $dos &&
+    python3 tests/u38_reset.py --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_ultra_ram.py --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_b4.py -j $J --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_hwtest.py --video $video --kernal $kernal --dos $dos; } > "$log" 2>&1; local rc=$?

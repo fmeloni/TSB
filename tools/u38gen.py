@@ -633,6 +633,7 @@ COMMON_AT = 0xB800
 # Fafa, 30 Nov: the Neo-only check (RUN/LOAD rules, warning, too-large rule, switch keeping the program) is "pending,
 # future release": built only with U38_NEOCHECK=1 in the environment (OFF by default; b4.a's !ifdef U38_NEOCHECK)
 NEOCHECK = os.environ.get("U38_NEOCHECK", "0") not in ("", "0")
+U38_LAUNCH_BANK = 3      # ROML bank of the Ultra launcher (CBM80; additions/ultra38/u38_launcher.a)
 U38_B4_BANK = 8          # phase B4's code (additions/ultra38/b4.a) goes into this bank (bank 1 is nearly full)
 # RAM helpers in Neo's unused gap $C3E8-$C3FF (24 bytes): BASIC-ROM reads and newopen (called in BASIC state)
 GAP_HELPERS = """rd_a326	lda $a326,x
@@ -781,6 +782,20 @@ class FlashGen(Gen):
         eb_ = [i for i in self.ins if L["execbef"] <= i["addr"] < L["execbef"] + 8 and i["mn"] == "jmp"][0]
         lines[eb_["line"] - 1] = re.sub(r"jmp\s+\(\$0308\)", "jmp u38_igojmp", lines[eb_["line"] - 1])
         assert "u38_igojmp" in lines[eb_["line"] - 1]
+        # Ultra's look after every reset (Fafa, 13 Dec): tsbcols (COLD, and sbrk = RUN/STOP+RESTORE and BRK) sets border
+        # and background 6, text 15 instead of TSB Neo's 11/12/0; it still returns A = 0, which sbrk stores into
+        # $d4, mobbew and gmemflag. sbrk then prints CHR$(14) (as TSB Neo, whose playflag value it also is), CHR$(8)
+        # (C= + SHIFT locked; $e518 unlocked it) and CHR$(147) (colour RAM 15 everywhere, $e518 left 14).
+        n_ = ln_of("tsbcols") - 1
+        blk = [i for i in self.ins if L["tsbcols"] <= i["addr"] < L["tsbcols"] + 15]
+        assert [i["mn"] for i in blk] == ["ldx", "stx", "dex", "stx", "lda", "sta", "rts"], blk
+        lines[n_] = "tsbcols\tldx #6\t\t; u38: Ultra's look: background and border blue"
+        lines[blk[2]["line"] - 1] = ""
+        lines[blk[4]["line"] - 1] = "\tlda #15\t\t; u38: text light grey"
+        lines[blk[5]["line"] - 1] += "\n\tlda #0\t\t; u38: value 0 needed in sbrk"
+        bo = [i for i in self.ins if L["sbrk"] <= i["addr"] < L["rs232nmi"] and i["mn"] == "jsr" and i["opnd"] == "bsout"]
+        assert len(bo) == 1
+        lines[bo[0]["line"] - 1] += "\n\tlda #8\t\t; u38: C= + SHIFT locked\n\tjsr bsout\n\tlda #$93\n\tjsr bsout"
         # GRAPHICS: TSB.HSG as on the TSB Neo disk chains to TSB Neo at $80eb and $9567: patched in RAM after loading
         bg = [i for i in self.ins if L["befgraphics"] <= i["addr"] < L["befgraphics"] + 12 and i["mn"] == "bcs"][0]
         lines[bg["line"] - 1] += "\n\tjsr u38_hsgpatch\t; u38: TSB.HSG's jumps into TSB Neo"
@@ -1137,7 +1152,7 @@ class FlashGen(Gen):
             sect = self.extras(k, b, refs[k])
             if b:
                 ex.append("\n; ---- bank %d extras (part %s)\n\t* = %s\n%s_x_real\n!pseudopc %s_end {\n%s_x_start\n%s\n%s\n"
-                          "%s_x_end\n}\n%s_x_real_end" % (b, k, "$1000" if not ex else prevreal + "_x_real_end", k, "part" + k, k,
+                          "%s_x_end\n}\n%s_x_real_end" % (b, k, "$1200" if not ex else prevreal + "_x_real_end", k, "part" + k, k,
                                                          sect, self.copytext.get(k, ""), k, k))
                 prevreal = k
             else:
@@ -1146,7 +1161,9 @@ class FlashGen(Gen):
         open(os.path.join(out, "u38_flash.a"), "w").write(FLASH_TOP)
         open(os.path.join(out, "checks.a"), "w").write("".join(
             '!if %s_x_end > common_start { !error "part %s (bank %d) overflows into the common block" }\n' % (k, k, b)
-            for k, b in part_keys() if b) + '!if partS_real_end > $c000 { !error "flash parts overflow real $C000" }\n' + '!if %s_x_real_end > $6000 { !error "extras overflow into the flash parts (real $6000)" }\n' % prevreal + '!if c7_end > $%04x { !error "RAM helpers overflow $C9CE" }\n' % U38_C7_END)
+            for k, b in part_keys() if b) + '!if partS_real_end > $c000 { !error "flash parts overflow real $C000" }\n' + '!if %s_x_real_end > $6000 { !error "extras overflow into the flash parts (real $6000)" }\n' % prevreal + '!if c7_end > $%04x { !error "RAM helpers overflow $C9CE" }\n' % U38_C7_END +
+            # c7.a is assembled at real $0e00, the first extras at real $1200: no silent overwriting between them
+            '!if $0e00 + c7_end - c7_start > A_x_real { !error "RAM helpers overwrite the extras (real addresses)" }\n')
         import json
         json.dump(PARTS, open(os.path.join(out, "parts.json"), "w"))
         eb = {"IGONE": "sbasbef", "IEVAL": "sgetari", "IERROR": "warmstart", "IMAIN": "sloop", "ICRNCH": "tokenize",
@@ -1154,6 +1171,7 @@ class FlashGen(Gen):
               "SBDO": "stateofdo"}
         open(os.path.join(out, "entrybanks.a"), "w").write(
             "".join("\tU38_%s_BANK = %d\n" % (k, self.bank[part_of(L[v])]) for k, v in eb.items()) +
+            "\tU38_LAUNCH_BANK = %d\t; ROML bank of the launcher (SYS 64738)\n" % U38_LAUNCH_BANK +
             "\tU38_B4_BANK = %d\t; phase B4 code (b4.a)\n\tBK_ENDSMB = %d\n\tBK_MEMNRML = %d\n" % (
                 U38_B4_BANK, self.bank[part_of(L["endsmb"])], self.bank[part_of(L["memnrml"])]) +
             ("\tU38_NEOCHECK = 1\t; the Neo-only check (pending, future release)\n" if NEOCHECK else ""))
@@ -1368,6 +1386,19 @@ f_sys	jsr $0073
 	jsr $b7f7		; GETADR: $14/$15
 	jsr u38_uchk
 	bcc fs_ram		; in the reservation: run the RAM there (BASIC ROM out)
+	lda $14
+	cmp #<$fce2
+	bne +
+	lda $15
+	cmp #>$fce2
+	bne +
+	sei			; SYS 64738: back into TSB Ultra (Fafa, 13 Dec). The cartridge is off here, so the KERNAL
+	lda #U38_LAUNCH_BANK	; reset would start a stock C64: launcher bank (CBM80) and 8K mode first; $01 is $37
+	sta EF_BANK
+	lda #$06
+	sta EF_CTRL
+	jmp $fce2
++
 	jsr $e130		; BASIC's SYS from here on (its rts comes back)
 	jmp $a7ae
 fs_ram	lda #>(fs_back - 1)

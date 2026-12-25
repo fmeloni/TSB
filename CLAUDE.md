@@ -151,6 +151,21 @@ is used; the Classic Simons slot is dropped.
   ipr3 (RUN/NEW/CLR) hook at all.
   Gate after the review (30 Nov): matrix gate PASS on all 8 for both CRTs (Ultra: 26/26 demos + 18 needs TSB Neo,
   commands 22/22), D4 unchanged (+4.5% / +11.4% PAL). Freed by the removal: 3616 bytes in bank 8, 10 in always-visible RAM.
+- **Real hardware, first run (Fafa, 13 Dec)**: Ultra boots and passes hardware test 1.1 (10 pass, start-up screen skipped
+  as designed) on the SixtyClone, Kawari PAL, JiffyDOS KERNAL, Kung Fu Flash. JiffyDOS wedge commands do nothing under
+  Ultra (as under Neo) and break nothing; JiffyDOS fast loading works. EasyFlash 3 / Ultimate / NTSC: pending.
+- **Decisions (Fafa, 13 Dec), Ultra only, TSB Neo unchanged:**
+  1. Every reset of a machine running Ultra returns to Ultra's look (border 6, background 6, text 15): power-on, reset
+     button, SYS 64738, COLD, RUN/STOP+RESTORE.
+  2. Normal operation uses the lower/upper-case set ("ready."), at power-on and after every reset of point 1; the three
+     start-screen rows keep their capitals (shifted letters).
+  3. C= + SHIFT locked (CHR$(8)) at power-on and after every reset of point 1.
+  4. RUN/STOP+RESTORE applies 1-3 in sbrk; the rest of sbrk's work stays (tsbcols returns A = 0, sbrk relies on it).
+  Done (reports/B4-ultra-features.md, section "13 Dec"): tests/u38_reset.py (12 paths; in make test and spike38), hardware
+  test disk 1.2. Facts: SYS 64738 used to leave Ultra for a stock C64 (cartridge off in BASIC state); f_sys now checks
+  for $FCE2. Machine code jumping to $FCE2 itself still gives a stock C64. 31 bytes of always-visible RAM left.
+  Gate: make test, matrix gate and spike38 PASS on all 8 machines (Ultra CRT; Neo's unchanged, not run).
+  `%*` gives ?NO PROC ERROR because TSB replaces JiffyDOS's hooks ($0300, $0304) and reads it as EXEC without EXEC.
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
@@ -276,6 +291,9 @@ the cartridge ships as TSB Neo + GO 64 only.
 ## Running tests on this Mac
 - VICE: ~/Applications/VICE-3.10-SDL2-BluetoothFix/bin/x64sc (ROMs in ../share/vice).
   tools/run_crt.sh finds it automatically; override with X64SC=... and VICE_DATA=...
+- 25 Dec: that folder is gone from this Mac (VICE 3.11 is in /Applications); the 13 Dec gate ran on 3.10 unpacked from
+  ~/Applications/VICE-3.10-bluetooth-fix.zip, with X64SC=<unpacked>/bin/x64sc. Goldens are from 3.10; 3.11 not tested.
+  vicemon.py passes `+VICIIvsync`: with SDL3 behind Homebrew's sdl2-compat every monitor stop otherwise sleeps ~20 ms.
 - `make test` needs the released CRT copied to build/TSBneo.crt (source: corpus/simons/TSBneo_md_260228_disklike.crt).
 - Demo run: SCRFLAGS=-l tools/run_demo.sh build/TSBneo.crt corpus/tsbneo_260228.d64 center.dmo /tmp/x.bin
   (program names in lower case; -l decodes the lower/upper case charset).

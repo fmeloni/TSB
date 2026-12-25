@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkcrt, u38gen  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LAUNCH_BANK = 3
+LAUNCH_BANK = u38gen.U38_LAUNCH_BANK
 KEEP_BANK = 4         # B4.3: TSB Neo launcher that keeps the program (additions/easyflash/ef_launcher.a, NEO_KEEP)
 
 

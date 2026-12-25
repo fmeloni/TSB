@@ -1,4 +1,4 @@
-tsb ultra hardware test 1.1
+tsb ultra hardware test 1.2
 video pal, 312 lines, 6569
 kernal stock
 pass basic bytes free 38911

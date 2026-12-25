@@ -3,9 +3,10 @@
 ; screen (the test reads rows 1, 3 and 4 of it). One PASS/FAIL line per check, then the summary. tests/u38_hwtest.py
 ; runs it in VICE on the 8 test machines and compares the screen with tests/golden/hwtest/<machine>.txt.
 10 dim r$(2),w(2):w(0)=1:w(1)=3:w(2)=4:for r=0 to 2:a=1024+40*w(r):r$(r)=""
-20 for i=0 to 39:c=peek(a+i):if c<32 then c=c+64
+20 for i=0 to 39:c=peek(a+i):if c>64 and c<91 then c=c+128
+25 if c<32 then c=c+64
 30 r$(r)=r$(r)+chr$(c):next:next
-40 print chr$(147);"tsb ultra hardware test 1.1":p=0:f=0
+40 print chr$(147);"tsb ultra hardware test 1.2":p=0:f=0
 50 v$="ntsc":if peek(678) then v$="pal"
 60 for i=0 to 25:read d:poke 828+i,d:next:sys 828:m=256+peek(251)+1
 70 c$="6569":if m=263 then c$="6567r8"
@@ -14,10 +15,10 @@
 100 k$="stock":j$="":for i=0 to 7:j$=j$+chr$(peek(58492+i)):next:if j$="jiffydos" then k$="jiffydos"
 110 print "kernal ";k$
 200 n$="basic bytes free 38911":b=peek(55)+256*peek(56)-peek(43)-256*peek(44):t=(b=38911):x$=str$(b):gosub 9000
-210 n$="start-up screen":if place("tsb ultra",r$(0))=0 then print "skip ";n$;" (not on screen)":goto 300
-220 s$="     *** commodore 64 tsb ultra ***":t=left$(r$(0),len(s$))=s$
-230 s$=" 64k ram system 38911 basic bytes free":t=t and left$(r$(1),len(s$))=s$
-240 s$="      8192 ultra memory bytes free":t=t and left$(r$(2),len(s$))=s$:x$="":gosub 9000
+210 n$="start-up screen":if place("TSB ULTRA",r$(0))=0 then print "skip ";n$;" (not on screen)":goto 300
+220 s$="     *** COMMODORE 64 TSB ULTRA ***":t=left$(r$(0),len(s$))=s$
+230 s$=" 64K RAM SYSTEM 38911 BASIC BYTES FREE":t=t and left$(r$(1),len(s$))=s$
+240 s$="      8192 ULTRA MEMORY BYTES FREE":t=t and left$(r$(2),len(s$))=s$:x$="":gosub 9000
 300 on error:goto 8000
 305 rem (tsb's resume next goes on at the next line: each statement that errors stands at a line end)
 310 n$="ultra memory 8192 bytes":e=0:poke 40960,1

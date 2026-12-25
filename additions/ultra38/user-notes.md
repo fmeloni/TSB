@@ -30,6 +30,20 @@ TSB Ultra is Tuned Simons' BASIC (TSB Neo 2.60.228) on an EasyFlash cartridge, w
   string expressions then give ?OUT OF MEMORY until NEW. NEW keeps the reservation, so
   `LOAD"MC",8,1` / `NEW` / `SYS 40960` works.
 
+## Resets
+
+Power-on, the reset button, `COLD` and `SYS 64738` all restart TSB Ultra with its start-up screen. RUN/STOP+RESTORE keeps
+the program and clears the screen. After each of them: border and background blue (6), text light grey (15), lower/upper
+case, and C= + SHIFT locked (`PRINT CHR$(9)` unlocks it). Machine code that jumps to the KERNAL's reset ($FCE2) by itself
+gives a stock C64; press the reset button to return.
+
+## JiffyDOS
+
+JiffyDOS's fast loading works. Its short commands (`@`, `/`, `↑`, `%`, `←`) do not, as in TSB Neo: TSB uses the BASIC
+vectors JiffyDOS needs for them. They do no harm: `/name` and `↑name` give ?SYNTAX ERROR; `%name` and `@...` give ?NO PROC
+ERROR, because TSB lets you call a procedure by its name alone and takes `%name` for one. Use `LOAD"name",8`,
+`LOAD"name",8,1`, `DIR` and `DISK` instead.
+
 ## Programs written for TSB Neo
 
 Programs written for TSB Neo that use its internal addresses need TSB Neo: type **GO NEO**, then load them again.

@@ -107,6 +107,9 @@ class Vice:
         # bytes with a time-based seed, so runs started in the same second agree and others don't: step 2.0
         # finding 6, e.g. the sprite 7 pointer at $07FF that CLS leaves alone). -seed fixes any other randomness.
         args += ["-raminitrandomchance", "0", "-seed", "1", "-jamaction", "2"]   # JAM: stop in the monitor (no dialog)
+        # +VICIIvsync: with SDL3 behind sdl2-compat (Homebrew, Dec) a vsynced present sleeps ~20 ms on every monitor
+        # stop, which makes the harness run at real-time speed (50 stops/s instead of > 1000). Display only.
+        args.append("+VICIIvsync")
         args += machine_args()
         if warp: args.append("-warp")
         # +easyflashcrtwrite: VICE otherwise writes an EasyFlash CRT back on exit, with its own header (name

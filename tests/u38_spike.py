@@ -3,8 +3,8 @@
 
   tests/u38_spike.py [--video pal|ntsc] [--kernal stock|jiffy] [--dos stock|jiffy] [--quick]
 
-  1. start-up screen: border/background 6, text 15, rows 1, 3 and 4 exactly as specified (amended 29 Nov), READY.
-     on row 6; compared with tests/golden/u38_boot (screen, colour RAM, VIC registers); MEMSIZ $A000
+  1. start-up screen: border/background 6, text 15, rows 1, 3 and 4 exactly as specified (amended 29 Nov), "ready."
+     on row 6 in lower case, C= + SHIFT locked (13 Dec); compared with tests/golden/u38_boot (screen, colour RAM, VIC registers); MEMSIZ $A000
   2. GO 64: stock C64 (38911 BYTES FREE, BASIC vectors stock); GO NEO: TSB Neo 2.60.228 (30719, "tuned", its code
      $8000-$BFFF byte-identical to build/tsbneo_ref.bin); GO TO in a program still a jump; GO 51: ?SYNTAX ERROR as V2
   3. subset scenarios tests/u38.json against TSB Neo's goldens (tests/golden/u38): dispatch, PRINT AT, DO/DONE/ELSE,
@@ -41,12 +41,13 @@ def boot_screen(bad):
         if lines[1] != ROW1: bad.append(f"start-up row 1 {lines[1]!r}")
         if lines[3] != ROW3: bad.append(f"start-up row 3 {lines[3]!r}")
         if lines[4] != ROW4: bad.append(f"start-up row 4 {lines[4]!r}")
-        if lines[6] != "READY.": bad.append(f"start-up row 6 {lines[6]!r}")
+        if lines[6] != "ready.": bad.append(f"start-up row 6 {lines[6]!r}")
         if st.vic[7] != 6 or st.vic[8] != 6: bad.append(f"border/background {st.vic[7]}/{st.vic[8]}, want 6/6")
         if any(st.color[40 + i] != 15 for i in range(5, 35)): bad.append("row 1 not in colour 15")
         ram = v.mem(0x0000, 0xFFFF, "ram")
         if ram[0x37] | ram[0x38] << 8 != 0xA000: bad.append("MEMSIZ is not $A000")
         if ram[0x0286] != 15: bad.append(f"cursor colour {ram[0x0286]}, want 15")
+        if not ram[0x0291] & 0x80: bad.append("C= + SHIFT not locked ($0291)")
         if os.path.isdir(gdir):
             for k in ("screen", "color", "vic"):
                 want = open(os.path.join(gdir, k + ".bin"), "rb").read()
@@ -81,10 +82,10 @@ def go_tests(bad):
         demo_capture.wait_stable(v, 60, 1200)
         v.type("new\r10 go to 30\r20 print \"wrong\"\r30 print \"goto ok\"\rrun\r")
         ok, used, st = demo_capture.wait_stable(v, 60, 1200)
-        out = [l.strip() for l in st.lines()]
+        out = [l.strip().upper() for l in st.lines()]
         if "GOTO OK" not in out or "WRONG" in out: bad.append("GO TO in a program")
     st, ram = run("go 51\r")
-    if "?SYNTAX  ERROR" not in "\n".join(st.lines()): bad.append("GO 51 (not a mode): no ?SYNTAX ERROR")
+    if "?SYNTAX  ERROR" not in "\n".join(st.lines()).upper(): bad.append("GO 51 (not a mode): no ?SYNTAX ERROR")
     print("  GO 64 / GO NEO / GO TO / GO 51 checked")
 
 

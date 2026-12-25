@@ -1,11 +1,11 @@
-; screen $0400  text  charset ROM upper  border 6 bg 6  sprites $00
+; screen $0400  text  charset ROM lower  border 6 bg 6  sprites $00
  0|
  1|     *** COMMODORE 64 TSB ULTRA ***
  2|
  3| 64K RAM SYSTEM 38911 BASIC BYTES FREE
  4|      8192 ULTRA MEMORY BYTES FREE
  5|
- 6|READY.
+ 6|ready.
  7|
  8|
  9|

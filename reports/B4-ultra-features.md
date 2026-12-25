@@ -2,8 +2,68 @@
 
 Phase B4 of the plan, decisions of 29 Nov (CLAUDE.md, "Decisions for B4"), revised after Fafa's review of 30 Nov
 (next section). Build: `make build` → **build/u38_spike.crt** (TSB Ultra) and **build/u38_reu.crt** (the same image
-as "REU-aware EasyFlash", CRT subtype 1). All results are from VICE 3.10 unless marked otherwise; no real-hardware run
-yet (decision 12).
+as "REU-aware EasyFlash", CRT subtype 1). All results are from VICE 3.10 unless marked otherwise. First real-hardware
+run: 13 Dec (next section).
+
+## 13 Dec: first real hardware, and Ultra's look after every reset
+
+**Real hardware (Fafa, 13 Dec)** [Certain, reported by Fafa]: TSB Ultra boots and passes the hardware test 1.1 on a
+SixtyClone with a Kawari (PAL), JiffyDOS KERNAL, cartridge on a Kung Fu Flash: 10 pass, the start-up screen check
+skipped as designed (the screen was no longer there). JiffyDOS's fast loading works. JiffyDOS's wedge commands do
+nothing under Ultra, as under TSB Neo, and break nothing. (EasyFlash 3 and Ultimate: still pending.)
+
+**Decisions (Fafa, 13 Dec), Ultra only; TSB Neo's CRT is unchanged.** Every reset gives border 6, background 6, text 15,
+the lower/upper-case character set ("ready." in lower case) and C= + SHIFT locked; the start-up rows keep their
+capitals (shifted letters).
+
+| Reset path | Before | Now [Certain, VICE] |
+|---|---|---|
+| power-on, power cycle, reset button, COLD | colours right; upper-case set, C= + SHIFT not locked | all three points |
+| **SYS 64738** | **left Ultra: stock C64** (in BASIC state the cartridge is off, so the KERNAL reset found no CBM80) | back into TSB Ultra |
+| RUN/STOP+RESTORE (and BRK, the same code) | TSB Neo's sbrk: 11/12/0, not locked | all three points; the rest of sbrk's work kept, the BASIC program too |
+
+- Colours: `tsbcols` (used by COLD and sbrk only) sets 6/6/15 and still returns A = 0, which sbrk stores into $D4, mobbew
+  and gmemflag. sbrk prints CHR$(14) as before, then CHR$(8), and CHR$(147), so that colour RAM is 15 too ($E518 leaves
+  14 there). The start-up screen starts with CHR$(14), CHR$(8).
+- SYS 64738: the SYS path in always-visible RAM (`f_sys`) compares the address with $FCE2, selects the launcher's ROML
+  bank and 8K mode and then enters the KERNAL reset. **Limit:** machine code that jumps to $FCE2 itself still gives a
+  stock C64 (nothing of Ultra runs at that point; checked); the reset button returns to Ultra.
+- Cost: 26 bytes of always-visible RAM (57 → **31 free**), bank 1 340 → 329, bank 2 2,627 → 2,626, bank 8 3,990 → 3,988.
+  D4 was not measured again: only SYS got longer, and none of the hot paths changed.
+- Tests: tests/u38_reset.py, 12 paths (power-on, power cycle, reset button, SYS 64738 in direct mode / in a program /
+  from HIRES, COLD, BRK, RESTORE at ready. / in a BASIC loop / inside PAUSE / with HIRES on); each spoils colours, character
+  set and lock first, and checks afterwards that TSB still works. In `make test` (PAL and NTSC) and in every machine's
+  spike38 run. RESTORE is simulated at CPU level (VICE's monitor has no key matrix): not yet pressed on real hardware.
+- Goldens: tests/golden/u38_boot and COLD's two checkpoints (tests/golden/ultra/commands/tsb_session) recaptured: only
+  the screen codes of the letters and $D018 differ. Hardware test disk **1.2**: its start-screen check now tells shifted
+  from unshifted capitals; goldens recaptured on all 9 machines, 11/11, only the version line differs.
+- U38_NEOCHECK build: its larger RAM helpers ran over the first bytes of bank 1's extras in the assembler's output
+  (10 bytes; the production build was exactly at the limit and not affected). Extras moved, and an assembly-time check
+  added; the production CRT is byte-identical with the new layout. 21 bytes of always-visible RAM free in that build.
+
+**Why `%*` gives ?NO PROC ERROR under TSB** (for the manual's note on JiffyDOS commands) [Certain, VICE, all three
+systems, and tsbneo.a]:
+- JiffyDOS finds its commands through two BASIC vectors: $0304 (tokenizer; $EA64 instead of $A57C) and $0300 (error
+  handler; $F763 instead of $E38B). TSB takes both for itself at start-up, so JiffyDOS never sees the line.
+- TSB then runs the line as BASIC. It lets you call a procedure by its name alone, without EXEC: a statement that
+  starts with neither a token nor ":" and has no "=" before its end is taken as such a call (tsbneo.a, ipr1/ipr2). `%*` is
+  therefore "EXEC %*", and there is no such PROC. The same happens in Ultra and TSB Neo, with either KERNAL.
+
+| Typed | Under TSB | Why |
+|---|---|---|
+| `%*` `%"*"` `@` `@$` `@"$"` `←*` | ?NO PROC ERROR | taken as a PROC name |
+| `/*` `/"*"` `↑*` | ?SYNTAX ERROR | "/" and "↑" become operator tokens, which go to BASIC V2 |
+
+  What to use instead: LOAD"x",8 for `/x`, LOAD"x",8 and RUN for `↑x`, LOAD"x",8,1 for `%x`, and TSB's own DIR and
+  DISK for `@$` and `@command`.
+
+**Gate (13 Dec run):** `make test` green; `tests/matrix.sh gate build/u38_spike.crt`
+**PASS on all 8 machines** in one run: demos 26/26 (25/26 + show_drives known on ntsc-jiffy-stock and pal-jiffy-jiffy;
+18 scenarios need TSB Neo, skipped), commands 22/22, core21, and the Ultra tests with u38_reset 12/12 and u38_hwtest 11/11;
+`tests/matrix.sh spike38` PASS on all 8 again. The character-set change moved no demo: the harness puts TSB Neo's start
+state back before each one, so these runs do not show how a demo looks when started from Ultra's own colours. TSB Neo's
+CRT is unchanged, its gate was not run. Logs: build/matrix_gate_13dec_ultra.txt, build/matrix_spike38_13dec.txt
+[Certain, VICE].
 
 ## Review of 30 Nov: what changed
 
@@ -63,12 +123,12 @@ ends it; RUN, CLR and loading a BASIC program keep it (they already did).
 
 | Item | Result |
 |---|---|
-| B4.1 start-up screen | rows 1, 3, 4 and colours as tests/golden/u38_boot (tests/u38_spike.py); the hardware test reads the same rows on all 8 machines [Certain, VICE] |
+| B4.1 start-up screen | (13 Dec: lower/upper-case set, shifted capitals, C= + SHIFT locked) rows 1, 3, 4 and colours as tests/golden/u38_boot (tests/u38_spike.py); the hardware test reads the same rows on all 8 machines [Certain, VICE] |
 | B4.2 GO | GO 64 (stock C64, 38911), GO NEO (TSB Neo, code as released), GO TO unaffected, GO 51 not a mode (tests/u38_spike.py) [Certain, VICE] |
 | B4.3 switch to TSB Neo keeping the program | **pending (U38_NEOCHECK only)**. In that build: Y: TSB Neo boots unchanged, gets the program back, READY, RUN; its code $8000-$BFFF byte-identical to the released image afterwards; the program runs once [Certain, VICE] |
 | B4.4 Neo-only check + Ultra memory protection | check **pending (U38_NEOCHECK only)**; protection in the production build (D!POKE both bytes). Check, in the flag build: in ROM (bank 8) and as a Python model, the same walk; **15 Neo-only / 24 Ultra** on the demo disk (+ the disk's boot loader), all 19 synthetic cases agree between ROM, model and the expectation; ?ILLEGAL ULTRA ACCESS ERROR = TSB error 46 [Certain, VICE] |
 | B4.5 all demos from Ultra | **26/26 Ultra-set scenarios** (24 programs) match TSB Neo's goldens on all 8 machines (2 with the old show_drives `known`); the 15 Neo-set programs (18 scenarios) are "needs TSB Neo" and pass on TSB Neo's CRT (44/44, or 43/44 + show_drives known under the JiffyDOS KERNAL); command suite 22/22 [Certain, VICE] |
-| B4.6 hardware test disk | tests/hw/ultra-hwtest.d64 version 1.1 (adds D!POKE 40959 beyond the reservation): 11/11 checks on all 8 matrix machines and on old NTSC, goldens per machine; no check depended on the Neo-only check [Certain, VICE] |
+| B4.6 hardware test disk | tests/hw/ultra-hwtest.d64 version 1.2 (13 Dec; 1.1 added D!POKE 40959 beyond the reservation): 11/11 checks on all 8 matrix machines and on old NTSC, goldens per machine; no check depended on the Neo-only check [Certain, VICE] |
 | Decision 1 (REU) | RAM core moved to $DF20-$DFFF; REU-aware CRT built; IMG VIEWER (2 scenarios) and WRITEIMAGES2REU pass on it with an REU [Certain, VICE] |
 | Decision 2 (RAM) | SCRSV/SCRLD's RAM part 325 → 96 bytes; B4's new code in bank 8, bank 1 has 316 bytes free (was 83); always-visible RAM 57 bytes free [Certain] |
 | Decision 4 (D-2.0b) | NTSC split screen clean in Ultra (100 of 100 sampled frames); TSB Neo unchanged (not clean on NTSC) [Certain, VICE] |
@@ -265,9 +325,10 @@ tests/detector/expected_ultra.json (tools/demo_capture.py):
 
 ## B4.6: hardware test disk
 
-tests/hw/ultra-hwtest.d64, version 1.1 (built by tests/hw/build.py from tests/hw/ultra-hwtest.bas and tests/hw/raster.a;
+tests/hw/ultra-hwtest.d64, version 1.2 (built by tests/hw/build.py from tests/hw/ultra-hwtest.bas and tests/hw/raster.a;
 only this program on it, no ROM bytes). LOAD"ULTRA-HWTEST",8 and RUN right after the start-up screen. None of its
-checks used the Neo-only check; 1.1 only adds the D!POKE case (both bytes checked) and the title.
+checks used the Neo-only check; 1.1 only added the D!POKE case (both bytes checked) and the title, 1.2 the shifted capitals of the
+start-up screen (13 Dec).
 
 - Machine lines: `VIDEO PAL, 312 LINES, 6569` (PAL/NTSC from $02A6; the highest raster line from a 26-byte probe in the
   tape buffer: 312 = 6569, 263 = 6567R8, 262 = 6567R56A), `KERNAL STOCK` / `KERNAL JIFFYDOS` (its name at $E47C).
@@ -321,13 +382,14 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
 
 ## Open items and risks
 
-1. Real hardware: EasyFlash 3 (no REU: the documented limit) and an Ultimate with the REU-aware CRT — pending (decision
-   12). The hardware test disk is ready for it.
+1. Real hardware: Kung Fu Flash on a SixtyClone (Kawari PAL, JiffyDOS KERNAL) passed on 13 Dec with test 1.1. Pending:
+   EasyFlash 3 (no REU: the documented limit), an Ultimate with the REU-aware CRT, NTSC, and on any of them the 13 Dec
+   changes (test 1.2, SYS 64738, RUN/STOP+RESTORE).
 2. The reserve command is provisional (`MEM RESERVE n`); the final keyword comes with the Ultra memory feature.
 3. LOAD of a ,1 file opens it twice (start address first, file 127 reserved for that; an open file 127 of the program
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
 4. Old NTSC split screen not clean in Ultra or Neo (needs the raster probe, once Fafa's machine is known).
-5. Always-visible RAM: 57 bytes free; bank 8: 3,990 bytes free, bank 1: 340 (production build, after NEW's change).
+5. Always-visible RAM: 31 bytes free; bank 8: 3,988 bytes free, bank 1: 329 (production build, 13 Dec).
 6. The Neo-only check is pending (future release). When it comes back: its false-negative risk (above), and rule 1
    flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56 — strings.bas's `b>=32768`
    got the warning at the first B4 gate; exempting it changes nothing on the demo disk.

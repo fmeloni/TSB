@@ -20,7 +20,9 @@ def program():
     for l in open(os.path.join(HW, "ultra-hwtest.bas")):
         l = l.rstrip("\n")
         if not l.strip() or l.startswith(";"): continue
-        lines.append(l.replace("@RASTER@", "data " + ",".join(str(b) for b in code)))
+        l = l.replace("@RASTER@", "data " + ",".join(str(b) for b in code))
+        # capitals in the source are shifted letters ($C1-$DA), as on TSB Ultra's start-up screen (crunch folds case)
+        lines.append("".join(chr(ord(c) + 128) if "A" <= c <= "Z" else c for c in l))
     return tsblist.make_prg(lines, ultra=True)
 
 
