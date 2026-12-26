@@ -7,6 +7,8 @@
 
 Options: --crt FILE (default build/TSBneo.crt), --d64 FILE (default corpus/tsbneo_260228.d64),
          --scenarios FILE (default tests/demos.json), --golden DIR (default tests/golden), -j N (parallel VICEs), --repeat N (run each scenario N times)
+         --disk-boot: no cartridge; TSB Neo is loaded from the D64 with the disk's own loader (LOAD"TSB",8 / RUN),
+         then the scenario runs as usual (Fafa, 26 Dec: the way to run REU programs; tests/neo_disk_reu.sh)
          --video pal|ntsc|oldntsc, --kernal stock|jiffy, --dos stock|jiffy: the machine (default pal/stock/stock, the
          configuration of all goldens; same as the env variables C64_VIDEO/C64_KERNAL/C64_DOS, see vicemon.py)
 
@@ -47,6 +49,9 @@ JIFFY_KERNAL = False   # set in main() from the machine (C64_KERNAL / --kernal)
 CRT_NAME = ""          # set in main(): --crt file name without .crt
 # Fafa, 30 Nov: TSB Ultra's Neo-only check is built only with U38_NEOCHECK=1 (pending). Without it the Neo-set
 # programs (tests/detector/expected_ultra.json) are tested on TSB Neo only: SKIP "needs TSB Neo" on an Ultra CRT.
+# Fafa, 26 Dec: TSB Ultra does not support an REU (EasyFlash and REU share $DF00-$DFFF). Scenarios with "reu" are not run on
+# Ultra CRTs: SKIP "needs REU: TSB Neo from disk".
+DISK_BOOT = False      # set in main(): --disk-boot
 NEOCHECK = os.environ.get("U38_NEOCHECK", "0") not in ("", "0")
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -329,6 +334,16 @@ def run_started(v):
     raise RuntimeError("program did not start (RUN not reached)")
 
 
+def disk_boot(v):
+    """No cartridge: start TSB Neo from the attached TSB Neo disk as a user does (loader "TSB", which loads TSB.NEO and does
+    SYS 49152), up to its READY."""
+    wait_stable(v, 60, 1200)
+    if v.mem(0x37, 0x38, "ram") != b"\x00\xa0": raise RuntimeError("disk boot: not a stock C64 (MEMSIZ)")
+    v.type('load"tsb",8\rrun\r')
+    ok, _, st = wait_stable(v, 60, 6000, until=r"30719 basic bytes free[^?]*ready\.")
+    if not ok: raise RuntimeError("disk boot: TSB Neo's start-up screen not reached")
+
+
 def load_and_run(v, raw_name, first=True):
     """(Wait for READY. at boot,) LOAD the program and RUN it; returns once BASIC's RUN handler ($A871) runs."""
     if first:
@@ -375,6 +390,7 @@ def run_scenario(sc, crt, d64, outdir=None):
     vx = lambda st: st.extras(v.mem(0xD400, 0xD418, "io")) if bas else st
     with vicemon.Vice(crt=crt, d64=d64, extra=extra, timeout=sc.get("timeout", 900), d64rw=rw,
                       log=os.path.join(tempfile.gettempdir(), f"vice_{sc.get('id', slug(sc.get('name', '')))}.log")) as v:
+        if DISK_BOOT: disk_boot(v)
         if bas: inject_and_run(v, os.path.join(ROOT, bas))
         else: load_and_run(v, names[sc["name"]])
         for s in sc["steps"]:
@@ -589,6 +605,12 @@ def main(a):
     global NEO_LOOK
     NEO_LOOK = bool(re.match(r"(u38|ultra)", CRT_NAME, re.I)) and CRT_NAME != "TSBUltra" and "--no-neo-look" not in args
     args = [x for x in args if x != "--no-neo-look"]
+    global DISK_BOOT
+    DISK_BOOT = "--disk-boot" in args
+    args = [x for x in args if x != "--disk-boot"]
+    if DISK_BOOT:
+        if "--crt" in explicit: print("--disk-boot runs without a cartridge: no --crt"); return 2
+        opts["--crt"], CRT_NAME, NEO_LOOK = None, "TSBneo-disk", False
     if not args: print(__doc__); return 2
     mode, names = args[0], args[1:]
     if mode == "capture" and vicemon.machine_name() != "pal-stock-stock" and "--golden" not in explicit:
@@ -608,6 +630,9 @@ def main(a):
 
     def one(sc):
         g = os.path.join(opts["--golden"], sc["id"])
+        if NEO_LOOK and sc.get("reu") and mode != "capture":
+            return sc, "SKIP needs REU: TSB Neo from disk", {}
+        if DISK_BOOT and sc.get("disk"): return sc, "ERROR --disk-boot needs the TSB Neo disk in drive 8", {}
         if NEO_LOOK and not NEOCHECK and neo_set(sc) and mode != "capture":
             return sc, "SKIP needs TSB Neo (Neo-only program; the check is pending, U38_NEOCHECK)", {}
         try:

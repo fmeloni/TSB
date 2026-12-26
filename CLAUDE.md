@@ -83,14 +83,11 @@ is used; the Classic Simons slot is dropped.
 - B3 (done, reports/B3-port.md): build/u38_spike.crt = TSB Ultra (9 ROMH banks). Commands 22/22 (COLD's start-up
   screen intended), Ultra demo set 26/29 scenarios; DIRSELECT, EXTINSTALLER, SOUND2 use Neo's code/table at $8xxx
   (Neo-only, B4.4 rules proposed in the report). D4 met: median +4.5% / worst +11.4% (PAL), +4.4% / +11.3% (NTSC).
-  Matrix gate PASS on all 8 machines. Open: REU + EasyFlash RAM bus conflict on real hardware, D-2.0b, bank 1 and always-visible RAM full.
+  Matrix gate PASS on all 8 machines. Open then: D-2.0b, bank 1 and always-visible RAM full.
 - **B3 accepted (Fafa, 29 Nov)**, incl. check_detect_sprites' timing difference (stock KERNAL/DOS only) as intended.
 - **Decisions for B4 (Fafa, 29 Nov):**
   1. REU: a real EasyFlash and an REU cannot be used together (both answer in $DF00-$DFFF): documented hardware
-     limit. For the Ultimate family (Ultimate-II+, Ultimate 64, C64 Ultimate) keep **$DF00-$DF1F free** (not only
-     $DF00-$DF0A; move the 21 core bytes) and also build an **"REU-aware EasyFlash" CRT variant** (CRT type 32,
-     subtype 1 = "$DF00-$DF1F not used", per the 1541 Ultimate docs). VICE test: EasyFlash + REU with the REU-aware
-     build, IMG VIEWER and WRITEIMAGES2REU in Ultra. Real Ultimate hardware: pending.
+     limit. RAM core moved to $DF20 (stays there). (The REU-aware CRT variant planned here was dropped on 26 Dec, below.)
   2. RAM: move SCRSV/SCRLD's parameter code to flash, keep only its copy loop in RAM; the 21 bytes of point 1 come
      from there. Bank 1 is nearly full: B4's new code (GO table, detector, Neo switch, Ultra memory protection) goes
      in other banks.
@@ -121,7 +118,7 @@ is used; the Classic Simons slot is dropped.
   its output as a golden; no ROM bytes on the disk. Then D4 benchmarks (gate), matrix gate on the Ultra CRT and on
   Neo's CRT, reports/B4-ultra-features.md, commit, push to the fork, STOP.
 - B4 (reports/B4-ultra-features.md): build/u38_spike.crt = TSB Ultra with GO, the Neo-only check at RUN/LOAD, the switch
-  to TSB Neo keeping the program, Ultra memory protection; build/u38_reu.crt = the same as REU-aware CRT (subtype 1).
+  to TSB Neo keeping the program, Ultra memory protection.
   Detector split 15 Neo-only / 24 Ultra (tests/detector/expected_ultra.json). Demos 44/44 from Ultra, commands 22/22,
   D4 met (median +4.5% / worst +11.4% PAL), matrix gate PASS on all 8 for both CRTs (first B4 gate, 29 Nov).
 - **B4 reviewed (Fafa, 30 Nov). Decisions:**
@@ -153,7 +150,7 @@ is used; the Classic Simons slot is dropped.
   commands 22/22), D4 unchanged (+4.5% / +11.4% PAL). Freed by the removal: 3616 bytes in bank 8, 10 in always-visible RAM.
 - **Real hardware, first run (Fafa, 13 Dec)**: Ultra boots and passes hardware test 1.1 (10 pass, start-up screen skipped
   as designed) on the SixtyClone, Kawari PAL, JiffyDOS KERNAL, Kung Fu Flash. JiffyDOS wedge commands do nothing under
-  Ultra (as under Neo) and break nothing; JiffyDOS fast loading works. EasyFlash 3 / Ultimate / NTSC: pending.
+  Ultra (as under Neo) and break nothing; JiffyDOS fast loading works. C64 Ultimate: 26 Dec below. EasyFlash 3 / NTSC: pending.
 - **Decisions (Fafa, 13 Dec), Ultra only, TSB Neo unchanged:**
   1. Every reset of a machine running Ultra returns to Ultra's look (border 6, background 6, text 15): power-on, reset
      button, SYS 64738, COLD, RUN/STOP+RESTORE.
@@ -166,6 +163,17 @@ is used; the Classic Simons slot is dropped.
   for $FCE2. Machine code jumping to $FCE2 itself still gives a stock C64. 31 bytes of always-visible RAM left.
   Gate: make test, matrix gate and spike38 PASS on all 8 machines (Ultra CRT; Neo's unchanged, not run).
   `%*` gives ?NO PROC ERROR because TSB replaces JiffyDOS's hooks ($0300, $0304) and reads it as EXEC without EXEC.
+- **Real hardware, Commodore 64 Ultimate (Fafa, 26 Dec)**: Commodore's machine, firmware 1.2.1, PAL, stock KERNAL, REU 512 KB
+  enabled, "Cartridge Preference: Auto", the former REU-aware CRT (same flash contents as build/u38_spike.crt). Boot,
+  hardware test 1.2 (11 pass, 0 fail; 312 lines, 6569), RUN/STOP+RESTORE and SYS 64738 correct. **REU under Ultra: no
+  transfers** (tsb_reu.bas wrong; a raw stash/fetch through $DF01 restores nothing, but works with no cartridge): the
+  C64U does not give Ultra and the REU I/O2 at the same time.
+- **Decision (Fafa, 26 Dec): Ultra does not support an REU.** One expansion port; an EasyFlash fills all of $DF00-$DFFF.
+  No REU-aware CRT any more (`u38crt.py --subtype` stays, unused); the RAM core stays at $DF20. REU scenarios
+  (img_viewer_koala, img_viewer_artstudio, writeimages2reu, tsb_reu) are SKIP "needs REU: TSB Neo from disk" on Ultra
+  CRTs and still run on build/TSBneo.crt. Recommended path: TSB Neo loaded from its disk, no cartridge, REU attached;
+  tests/neo_disk_reu.sh (`make test-neo-disk`, ~3 min; demo_capture.py `--disk-boot`) checks it on all 8 machines
+  against Neo's goldens. reports/B4-ultra-features.md, section "26 Dec".
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
@@ -295,7 +303,7 @@ the cartridge ships as TSB Neo + GO 64 only.
   PATH, and never touch Fafa's own VICE 3.11 in /Applications.
 - VICE programs run with a private home and config in build/vice-home (vice_env, `-config` plus `-default`): the harness
   never reads or writes ~/.config/vice. Start x64sc and c1541 only through vicemon (Vice, c1541()).
-- VICE 3.11 as a check only (25 Dec): same results as 3.10 except the 4 scenarios with an REU (img_viewer_koala,
+- VICE 3.11 as a check only (25 Dec; before the REU scenarios were dropped on Ultra CRTs): same results as 3.10 except the 4 scenarios with an REU (img_viewer_koala,
   img_viewer_artstudio, writeimages2reu, tsb_reu). 3.11 detects that EasyFlash and REU answer at the same address and
   stops with an "I/O read collision" box (headless: timeout); no goldens for 3.11. reports/B4-ultra-features.md.
 - vicemon.py passes `+VICIIvsync`: with SDL3 behind Homebrew's sdl2-compat every monitor stop otherwise sleeps ~20 ms.

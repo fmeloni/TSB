@@ -26,6 +26,8 @@ DISK_DEMOS="show_drives dirselect_dmo img_viewer_koala writeimages2reu neobliste
 # TSB Ultra CRTs (build/u38*.crt) run the demo suite's Ultra set (tests/detector/expected_ultra.json); the Neo set is
 # SKIP "needs TSB Neo" (tested on build/TSBneo.crt). With U38_NEOCHECK=1 (a build with the pending Neo-only check) the
 # Neo set runs too, after the warning (the harness answers Y and follows the run into TSB Neo).
+# Scenarios with an REU are never run on Ultra CRTs (Fafa, 26 Dec): SKIP "needs REU: TSB Neo from disk"; they run on
+# build/TSBneo.crt, and with TSB Neo loaded from disk in tests/neo_disk_reu.sh.
 OLDNTSC="oldntsc-stock-stock oldntsc-jiffy-stock oldntsc-stock-jiffy oldntsc-jiffy-jiffy"
 ALL=${MACHINES:-"pal-stock-stock ntsc-stock-stock pal-jiffy-stock ntsc-jiffy-stock pal-stock-jiffy ntsc-stock-jiffy pal-jiffy-jiffy ntsc-jiffy-jiffy"}
 LOGDIR=build/matrix/$(basename "$CRT" .crt); mkdir -p "$LOGDIR"
@@ -42,9 +44,10 @@ run() {  # run <machine> <suite: demos|commands> [ids...]
   local sc=() log=$LOGDIR/$m.$suite${1:+-subset}.log
   [ $suite = commands ] && sc=(--scenarios tests/commands.json --golden tests/golden/commands)
   python3 tools/demo_capture.py check --crt "$CRT" "${sc[@]}" -j $J --video $video --kernal $kernal --dos $dos "$@" > "$log" 2>&1
-  local rc=$? n=$(grep -cE '^(PASS|FAIL|ERROR|KNOWN) ' "$log") p=$(grep -c '^PASS ' "$log") k=$(grep -c '^KNOWN ' "$log") s=$(grep -c '^SKIP ' "$log")
-  summary+=$(printf "\n%-18s %-9s %s  %d/%d pass%s%s" "$m" "$suite${1:+ (subset)}" "$([ $rc = 0 ] && echo PASS || echo FAIL)" \
-             $p $n "$([ $k -gt 0 ] && echo ", $k known")" "$([ $s -gt 0 ] && echo ", $s needs TSB Neo (skipped)")")
+  local rc=$? n=$(grep -cE '^(PASS|FAIL|ERROR|KNOWN) ' "$log") p=$(grep -c '^PASS ' "$log") k=$(grep -c '^KNOWN ' "$log") s=$(grep -c '^SKIP .*needs TSB Neo' "$log") r=$(grep -c '^SKIP .*needs REU' "$log")
+  summary+=$(printf "\n%-18s %-9s %s  %d/%d pass%s%s%s" "$m" "$suite${1:+ (subset)}" "$([ $rc = 0 ] && echo PASS || echo FAIL)" \
+             $p $n "$([ $k -gt 0 ] && echo ", $k known")" "$([ $s -gt 0 ] && echo ", $s needs TSB Neo (skipped)")" \
+             "$([ $r -gt 0 ] && echo ", $r needs REU: TSB Neo from disk (skipped)")")
   [ $rc = 0 ] || { fails=$((fails + 1)); grep -E '^(FAIL|ERROR) ' "$log" | sed "s/^/    $m: /"; }
 }
 

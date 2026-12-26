@@ -17,10 +17,9 @@
 ;
 ; Pieces (all copied to RAM by u38_install):
 ;   $df20-$dfff  EasyFlash RAM, visible whenever I/O is, cartridge on or off (Ultra CRT; the B2.1
-;                spike: $df0b-$dffd). $df00-$df1f are never touched: an REU's registers (on the
-;                Ultimate family with the REU-aware CRT, subtype 1), TSB Neo's probe. The REU decodes
-;                A0-A4 only, so in VICE (and with a real REU, which cannot work with a real
-;                EasyFlash anyway) every write here also reaches its registers: bytes written at run
+;                spike: $df0b-$dffd). $df00-$df1f are never touched: TSB Neo's REU probe writes
+;                there. Ultra does not support an REU (26 Dec; both use $df00-$dfff). An REU decodes
+;                A0-A4 only, so with one in VICE 3.10 every write here also reaches its registers: bytes written at run
 ;                time sit at mirror offsets $0b-$1f (unused registers), code only at the copy.
 ;   $ff40-$fff9  RAM under the KERNAL, for interrupts taken while a helper has the
 ;                KERNAL switched off ($35/$34); CPU vectors $fffa/$fffe in RAM.
@@ -40,7 +39,7 @@
 ; -----------------------------------------------------------------------------
 
 !ifdef U38_C7_AT {
-	U38_DF		= $df20		; Ultra CRT (B4 decision 1): $df00-$df1f stay free for an REU (Ultimate family)
+	U38_DF		= $df20		; Ultra CRT (B4 decision 1): $df00-$df1f stay unused
 	U38_DF_END	= $e000
 } else {
 	U38_DF		= $df0b		; B2.1 speed spike

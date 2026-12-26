@@ -29,7 +29,8 @@ def labels(p):
 
 def main(a):
     subtype = 0
-    if "--subtype" in a:      # 1: "REU-aware EasyFlash ($DF00-$DF1F not used)" (CRT header $1A, 1541 Ultimate docs)
+    if "--subtype" in a:      # 1: "REU-aware EasyFlash ($DF00-$DF1F not used)" (CRT header $1A, 1541 Ultimate docs). Unused since
+                              # 26 Dec: Ultra does not support an REU, and the C64 Ultimate gave no transfers with it
         i = a.index("--subtype"); subtype = int(a[i + 1]); a = a[:i] + a[i + 2:]
     bd, out = a[0], a[1]
     L = labels(os.path.join(bd, "img.lbl"))

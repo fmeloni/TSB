@@ -168,7 +168,7 @@ class Vice:
         args += machine_args()
         if warp: args.append("-warp")
         # +easyflashcrtwrite: VICE otherwise writes an EasyFlash CRT back on exit, with its own header (name
-        # "EasyFlash", version 1.00: the REU-aware subtype 1 of build/u38_reu.crt was lost that way; found 30 Nov)
+        # "EasyFlash", version 1.00; found 30 Nov)
         if crt and crt != "-": args += ["-cartcrt", crt, "+easyflashcrtwrite"]
         if d64:
             # read-only by default: never modify the corpus; d64rw only for scratch copies.

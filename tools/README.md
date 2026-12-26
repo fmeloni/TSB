@@ -49,12 +49,14 @@ extension's references into TSB Neo's code; `dis65.py <prg> <$from> <$to>` is a 
 
 Phase B4 (TSB Ultra features, reports/B4-ultra-features.md): `neodetect.py --target ultra` is the model of Ultra's
 Neo-only check (the same byte walk as the 6502 code in additions/ultra38/b4.a; `neolabels.py` holds TSB Neo's addresses
-for both); `u38crt.py --subtype 1` writes the REU-aware CRT; `demo_capture.py` answers Ultra's Neo-only warning with Y
+for both); `u38crt.py --subtype N` sets the CRT header subtype (unused since 26 Dec); `demo_capture.py` answers Ultra's Neo-only warning with Y
 and follows the run into TSB Neo. Tests: tests/u38_b4.py (detector cases on the 6502, protection, switch, LOAD
 warning), tests/u38_hsg_split.py (split-screen picture, PAL/NTSC), tests/u38_hwtest.py with tests/hw/build.py (the
 real-hardware test disk tests/hw/ultra-hwtest.d64). Since 30 Nov the Neo-only check is pending: it is built, run by
 the harness and tested only with `U38_NEOCHECK=1` in the environment (`U38_NEOCHECK=1 make -B build`); without it
-`demo_capture.py` reports the Neo-set programs on Ultra CRTs as SKIP "needs TSB Neo". `u38free.py DIR` prints the free
+`demo_capture.py` reports the Neo-set programs on Ultra CRTs as SKIP "needs TSB Neo". Scenarios
+with an REU are SKIP "needs REU: TSB Neo from disk" on Ultra CRTs; `demo_capture.py --disk-boot` runs scenarios with no
+cartridge and TSB Neo loaded from its disk (`tests/neo_disk_reu.sh`, `make test-neo-disk`). `u38free.py DIR` prints the free
 bytes per flash bank and in the always-visible RAM helpers of a flash build.
 
 C64 ROMs are not in this repo. Set `VICE_DATA` to a folder with `C64/` and `DRIVES/`

@@ -199,7 +199,7 @@ the same figures to the cycle percentage as the table above (PAL +4.5% / +11.4%,
 
 ## Open items and risks
 
-1. **REU on real hardware** [Likely a problem]: the REU's registers are mirrored across all of $DF00–$DFFF, and
+1. (Settled 26 Dec: Ultra does not support an REU, reports/B4-ultra-features.md.) **REU on real hardware** [Likely a problem]: the REU's registers are mirrored across all of $DF00–$DFFF, and
    Ultra's RAM core runs code from EasyFlash RAM at $DF0B–$DFF7. VICE gives reads to the EasyFlash RAM; on a real
    machine both devices may drive the bus on those reads (bus conflict), which would make the core unusable with an
    REU attached (IMG VIEWER, WRITEIMAGES2REU need one). How the Ultimate 64 / 1541 Ultimate REU decodes $DF00–$DFFF

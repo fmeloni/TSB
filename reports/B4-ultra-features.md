@@ -1,16 +1,54 @@
 # B4 — TSB Ultra features
 
 Phase B4 of the plan, decisions of 29 Nov (CLAUDE.md, "Decisions for B4"), revised after Fafa's review of 30 Nov
-(next section). Build: `make build` → **build/u38_spike.crt** (TSB Ultra) and **build/u38_reu.crt** (the same image
-as "REU-aware EasyFlash", CRT subtype 1). All results are from VICE 3.10 unless marked otherwise. First real-hardware
-run: 13 Dec (next section).
+(next section). Build: `make build` → **build/u38_spike.crt** (TSB Ultra; it does not support an REU, see
+"26 Dec"). All results are from VICE 3.10 unless marked otherwise. First real-hardware
+runs: 13 Dec and 26 Dec (next sections).
+
+## 26 Dec: Commodore 64 Ultimate; Ultra does not support an REU
+
+**Real hardware (Fafa, 26 Dec)** [Certain, reported by Fafa]: Commodore 64 Ultimate (Commodore's machine, firmware 1.2.1), PAL,
+stock KERNAL, REU enabled with 512 KB, "Cartridge Preference: Auto", cartridge build/u38_reu.crt (the former REU-aware
+variant: the same flash contents as build/u38_spike.crt, header subtype 1).
+
+| Check | Result |
+|---|---|
+| Boot | correct |
+| Hardware test 1.2 | 11 pass, 0 fail; video PAL, 312 lines, 6569; KERNAL stock |
+| RUN/STOP+RESTORE, SYS 64738 | correct |
+| tests/commands/tsb_reu.bas | **wrong**: 0 0 / 34 0 / 255 0 / 239 instead of 17 17 / 17 17 / 34 34 / 255 |
+| Raw REU stash and fetch of two screen bytes ($DF01 = 144, then 145) | **nothing restored** under Ultra; the same test with no cartridge works on this machine |
+
+So the C64U does not give Ultra and the REU the I/O2 page ($DF00-$DFFF) at the same time, and no REU transfer happens
+under Ultra. (Tested with this firmware and this cartridge setting.) VICE 3.10 allowed the combination, so the REU passes
+seen there on Ultra CRTs said nothing about hardware.
+
+**Decision (Fafa, 26 Dec): Ultra does not support an REU.** On the C64 that Ultra targets, a cartridge and an REU could not
+be used together: one expansion port, and an EasyFlash fills all of $DF00-$DFFF. REU programs run in TSB Neo loaded from
+disk with the REU attached.
+
+- The REU-aware CRT is gone from the build: `make build` makes build/u38_spike.crt as the only TSB Ultra cartridge (next
+  to the test spikes and v0.1). `--subtype` stays in tools/u38crt.py, unused. The RAM core stays at $DF20;
+  build/u38_spike.crt is byte-identical to the one before this change [Certain].
+- Tests on Ultra CRTs: img_viewer_koala, img_viewer_artstudio, writeimages2reu (with SHOWIMAGESINREU) and tsb_reu are
+  `SKIP needs REU: TSB Neo from disk`. They run on build/TSBneo.crt as before.
+- **New check of the recommended path**, tests/neo_disk_reu.sh (`make test-neo-disk`): no cartridge, 512 KB REU, the TSB
+  Neo disk's own loader (LOAD"TSB",8 / RUN, which loads TSB.NEO), then the four scenarios against TSB Neo's goldens:
+  **4/4 on pal-stock-stock and ntsc-stock-stock, and on the 6 JiffyDOS machines too** [Certain, VICE 3.10]. Control:
+  the same run without an REU fails (tsb_reu, img_viewer_koala, writeimages2reu), so the check does depend on the REU.
+- **Gate:** `make test` green (17 PASS); `tests/matrix.sh gate build/u38_spike.crt` **PASS on all 8 machines** in one run:
+  demos 23/23 (22/23 + show_drives known on ntsc-jiffy-stock and pal-jiffy-jiffy; 18 skipped "needs TSB Neo", 3 "needs
+  REU"), commands 21/21 (1 "needs REU"), core21 and all Ultra tests; tests/neo_disk_reu.sh PASS on all 8. On
+  build/TSBneo.crt the four REU scenarios pass (pal-stock-stock); its full gate was not run. D4 not measured again: the
+  CRT did not change. Logs: build/make_test_26dec.log, build/matrix_gate_26dec_ultra.txt, build/matrix/neo_disk/
+  [Certain, VICE].
 
 ## 13 Dec: first real hardware, and Ultra's look after every reset
 
 **Real hardware (Fafa, 13 Dec)** [Certain, reported by Fafa]: TSB Ultra boots and passes the hardware test 1.1 on a
 SixtyClone with a Kawari (PAL), JiffyDOS KERNAL, cartridge on a Kung Fu Flash: 10 pass, the start-up screen check
 skipped as designed (the screen was no longer there). JiffyDOS's fast loading works. JiffyDOS's wedge commands do
-nothing under Ultra, as under TSB Neo, and break nothing. (EasyFlash 3 and Ultimate: still pending.)
+nothing under Ultra, as under TSB Neo, and break nothing. (C64 Ultimate: 26 Dec, above. EasyFlash 3: still pending.)
 
 **Decisions (Fafa, 13 Dec), Ultra only; TSB Neo's CRT is unchanged.** Every reset gives border 6, background 6, text 15,
 the lower/upper-case character set ("ready." in lower case) and C= + SHIFT locked; the start-up rows keep their
@@ -72,10 +110,10 @@ build/u38_spike.crt` with 3.11, all 8 machines [Certain, VICE]:
 - **The 4 scenarios with an REU fail on every machine** (img_viewer_koala, img_viewer_artstudio, writeimages2reu, tsb_reu).
   3.11 detects that EasyFlash and REU both answer in $DF00-$DFFF and opens an "I/O read collision" box, which no one can
   answer in a headless run. With `-iocollision 2` (AND both values) Ultra does not start: the CPU reads
-  00 10 00 00 at $DF20 instead of a9 36 85 01, Ultra's switching core. The REU-aware CRT fails in the same way: 3.11
-  does not limit the REU to $DF00-$DF1F for subtype 1.
+  00 10 00 00 at $DF20 instead of a9 36 85 01, Ultra's switching core. The same with CRT
+  header subtype 1.
 - So 3.10 is too lenient here, and 3.11 behaves as the documented hardware limit predicts for a real EasyFlash with an
-  REU. Our REU passes on 3.10 do not show that Ultra works with an REU on the Ultimate family: that needs the hardware.
+  REU. Settled on 26 Dec: Ultra does not support an REU (above).
 Log: build/matrix_gate_vice311.txt.
 
 ## Review of 30 Nov: what changed
@@ -103,10 +141,8 @@ Log: build/matrix_gate_vice311.txt.
 
 **Found on the way** [Certain, VICE]:
 - **VICE wrote the EasyFlash CRT back on exit** (EasyFlash "write to .crt" on by default in this VICE build) with
-  its own header: name "EasyFlash", version 1.00, subtype 0. Every test run therefore turned build/u38_reu.crt into a
-  plain EasyFlash CRT. The flash bytes were unchanged, and VICE ignores the subtype, so earlier results stand. Fixed:
-  tools/vicemon.py passes `+easyflashcrtwrite`. After the fix the REU scenarios (img_viewer_koala,
-  img_viewer_artstudio, writeimages2reu) pass on build/u38_reu.crt and its header keeps subtype 1.
+  its own header: name "EasyFlash", version 1.00, subtype 0. The flash bytes were unchanged, so earlier results stand. Fixed: tools/vicemon.py
+  passes `+easyflashcrtwrite`.
 - additions/ultra38/u38_launcher.a read its RAM images from the fixed path build/u38/fl, so a build in any other
   directory got the default build's $C000 RAM image (the flag-on CRT booted with "0 ULTRA MEMORY BYTES FREE").
   tools/u38crt.py now assembles it in the build directory; the default CRT is unchanged apart from the header name above.
@@ -140,9 +176,9 @@ ends it; RUN, CLR and loading a BASIC program keep it (they already did).
 | B4.2 GO | GO 64 (stock C64, 38911), GO NEO (TSB Neo, code as released), GO TO unaffected, GO 51 not a mode (tests/u38_spike.py) [Certain, VICE] |
 | B4.3 switch to TSB Neo keeping the program | **pending (U38_NEOCHECK only)**. In that build: Y: TSB Neo boots unchanged, gets the program back, READY, RUN; its code $8000-$BFFF byte-identical to the released image afterwards; the program runs once [Certain, VICE] |
 | B4.4 Neo-only check + Ultra memory protection | check **pending (U38_NEOCHECK only)**; protection in the production build (D!POKE both bytes). Check, in the flag build: in ROM (bank 8) and as a Python model, the same walk; **15 Neo-only / 24 Ultra** on the demo disk (+ the disk's boot loader), all 19 synthetic cases agree between ROM, model and the expectation; ?ILLEGAL ULTRA ACCESS ERROR = TSB error 46 [Certain, VICE] |
-| B4.5 all demos from Ultra | **26/26 Ultra-set scenarios** (24 programs) match TSB Neo's goldens on all 8 machines (2 with the old show_drives `known`); the 15 Neo-set programs (18 scenarios) are "needs TSB Neo" and pass on TSB Neo's CRT (44/44, or 43/44 + show_drives known under the JiffyDOS KERNAL); command suite 22/22 [Certain, VICE] |
+| B4.5 all demos from Ultra | (since 26 Dec 23/23, the 3 REU scenarios need TSB Neo from disk) **26/26 Ultra-set scenarios** (24 programs) match TSB Neo's goldens on all 8 machines (2 with the old show_drives `known`); the 15 Neo-set programs (18 scenarios) are "needs TSB Neo" and pass on TSB Neo's CRT (44/44, or 43/44 + show_drives known under the JiffyDOS KERNAL); command suite 22/22 [Certain, VICE] |
 | B4.6 hardware test disk | tests/hw/ultra-hwtest.d64 version 1.2 (13 Dec; 1.1 added D!POKE 40959 beyond the reservation): 11/11 checks on all 8 matrix machines and on old NTSC, goldens per machine; no check depended on the Neo-only check [Certain, VICE] |
-| Decision 1 (REU) | RAM core moved to $DF20-$DFFF; REU-aware CRT built; IMG VIEWER (2 scenarios) and WRITEIMAGES2REU pass on it with an REU [Certain, VICE] |
+| Decision 1 (REU) | RAM core moved to $DF20-$DFFF. **Ultra does not support an REU** (26 Dec); REU programs: TSB Neo from disk, 4/4 scenarios on all 8 machines [Certain, VICE] |
 | Decision 2 (RAM) | SCRSV/SCRLD's RAM part 325 → 96 bytes; B4's new code in bank 8, bank 1 has 316 bytes free (was 83); always-visible RAM 57 bytes free [Certain] |
 | Decision 4 (D-2.0b) | NTSC split screen clean in Ultra (100 of 100 sampled frames); TSB Neo unchanged (not clean on NTSC) [Certain, VICE] |
 | D4 | **met**: median +4.5% / worst +11.4% (tsb_flow) PAL, +4.4% / +11.3% NTSC vs TSB Neo (targets 10% / 15%), re-measured after the review, same numbers [Certain, VICE cycle counts] |
@@ -153,23 +189,16 @@ ends it; RUN, CLR and loading a BASIC program keep it (they already did).
 **Hardware limit (documented):** a real EasyFlash and an REU cannot be used at the same time. The EasyFlash's RAM
 answers every read in $DF00-$DFFF, and an REU decodes the same page (its registers repeat every 32 bytes), so both
 drive the bus [Likely — the bus conflict follows from both decoding the page; not measured on hardware]. TSB Ultra on a
-real EasyFlash / EasyFlash 3 therefore runs without an REU; IMG VIEWER and WRITEIMAGES2REU need the Ultimate family.
+real EasyFlash / EasyFlash 3 therefore runs without an REU.
 
-**Ultimate family:** the CRT header field at $1A ("hardware subtype", CRT version 1.01) with value 1 means "REU-aware
-EasyFlash Cart ROM ($DF00-DF1F not used)" for the 1541 Ultimate-II+ / Ultimate 64 / C64 Ultimate
-(1541u-documentation, "Hardware Sub-Types"; VICE manual 17.14.1 for the header layout) [Certain from the docs].
+**Ultimate family:** the plan was an "REU-aware EasyFlash" CRT variant (header subtype 1). Dropped on 26 Dec: on the C64
+Ultimate no REU transfer works under Ultra. What stays:
 
-- TSB Ultra keeps $DF00-$DF1F free: the RAM core moved from $DF0B to **$DF20-$DFFF** (211 of 224 bytes). The KERNAL-off
+- $DF00-$DF1F stays unused: the RAM core moved from $DF0B to **$DF20-$DFFF** (211 of 224 bytes). The KERNAL-off
   helpers k_rd/k_rmw (24 bytes, two of them written at run time) moved to always-visible RAM.
 - Bytes written at run time (core_bank, t_a, t_p, jv) sit at $DF2B-$DF30 = REU mirror offsets $0B-$10, which are
   unused REU registers. Two layout pads keep the byte $DF off the command-register mirrors $DF81/$DFA1/$DFE1;
   tools/u38crt.py refuses a core that would start a DMA when the launcher copies it.
-- **build/u38_reu.crt** = the same image with header version 1.01 and subtype 1 (`u38crt.py --subtype 1`). The
-  normal CRT keeps subtype 0.
-- VICE test (EasyFlash + 512K REU, the REU-aware CRT): img_viewer_koala, img_viewer_artstudio and writeimages2reu
-  match TSB Neo's goldens [Certain, VICE]. VICE does not model subtype 1 as far as seen (EasyFlash RAM still answers
-  at $DF00-$DF1F there) [Likely], so this shows that Ultra no longer uses that area, not how an Ultimate behaves. Real
-  Ultimate hardware: pending.
 
 ## Decision 2: always-visible RAM
 
@@ -396,8 +425,8 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
 ## Open items and risks
 
 1. Real hardware: Kung Fu Flash on a SixtyClone (Kawari PAL, JiffyDOS KERNAL) passed on 13 Dec with test 1.1. Pending:
-   EasyFlash 3 (no REU: the documented limit), an Ultimate with the REU-aware CRT, NTSC, and on any of them the 13 Dec
-   changes (test 1.2, SYS 64738, RUN/STOP+RESTORE).
+   EasyFlash 3, NTSC. Commodore 64 Ultimate (PAL, stock KERNAL) passed on 26 Dec with test 1.2, SYS 64738 and
+   RUN/STOP+RESTORE. No REU support (26 Dec).
 2. The reserve command is provisional (`MEM RESERVE n`); the final keyword comes with the Ultra memory feature.
 3. LOAD of a ,1 file opens it twice (start address first, file 127 reserved for that; an open file 127 of the program
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
@@ -414,6 +443,7 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
 ## Reproduce
 
     make build && make test                       # incl. tests/u38_b4.py protect, the hardware-disk build check
+    make test-neo-disk                            # REU programs with TSB Neo from disk, no cartridge
     make test-u38                                 # B4 tests PAL/NTSC, split screen, hardware test
     python3 tools/demo_capture.py check --crt build/u38_spike.crt -j 8    # demo scenarios from Ultra (Neo set: SKIP)
     U38_NEOCHECK=1 make -B build                  # the pending Neo-only check (then U38_NEOCHECK=1 for the tests)

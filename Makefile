@@ -3,11 +3,11 @@
 ACME ?= acme
 BUILD := build
 
-.PHONY: all build test test-demos test-commands bench bench38 bench-ultra test-u38 clean
+.PHONY: all build test test-demos test-commands bench bench38 bench-ultra test-u38 test-neo-disk clean
 all: build
 
 build: $(BUILD)/tsbneo_disk.prg $(BUILD)/tsbneo_cart.bin $(BUILD)/TSBUltra.crt $(BUILD)/spike21.crt $(BUILD)/u38_b21.crt \
-       $(BUILD)/u38_spike.crt $(BUILD)/u38_reu.crt
+       $(BUILD)/u38_spike.crt
 
 $(BUILD)/tsbneo_disk.prg: TSBneo/tsbneo.a TSBneo/memhook.inc TSBneo/MD_memhook.inc
 	@mkdir -p $(BUILD)
@@ -56,10 +56,6 @@ $(BUILD)/u38/fl/img.bin: $(U38GEN)
 $(BUILD)/u38_spike.crt: $(BUILD)/u38/fl/img.bin additions/ultra38/u38_launcher.a additions/ultra38/ef_boot38.a \
                         additions/easyflash/ef_launcher.a $(BUILD)/TSBUltra.crt tools/u38crt.py tools/mkcrt.py
 	python3 tools/u38crt.py $(BUILD)/u38/fl $@
-# B4 decision 1: the same TSB Ultra as an "REU-aware EasyFlash" CRT (header subtype 1, $DF00-$DF1F not used) for the
-# Ultimate family with its REU on; a real EasyFlash and an REU cannot be used together (both answer in $DF00-$DFFF).
-$(BUILD)/u38_reu.crt: $(BUILD)/u38_spike.crt
-	python3 tools/u38crt.py --subtype 1 $(BUILD)/u38/fl $@
 
 # TSB_CRT: the released TSBneo Magic Desk CRT (not in git); copy it to build/TSBneo.crt or pass TSB_CRT=...
 TSB_CRT ?= $(BUILD)/TSBneo.crt
@@ -108,6 +104,10 @@ test-demos: build
 # Command suite (task 1.2): every TSB Neo keyword + BASIC V2 against tests/golden/commands/, about 1 min.
 test-commands: build
 	tests/commands_tsbneo.sh $(TSB_CRT)
+
+# REU programs with TSB Neo loaded from disk, no cartridge (Fafa, 26 Dec), about 3 min on all 8 machines.
+test-neo-disk:
+	tests/neo_disk_reu.sh
 
 # Phase B1: count Ultra events on TSB Neo for tests/bench/*.bas (one VICE per program, ~5 min) and predict the
 # slowdown of both layouts (reports/B1-ultra38-design.md).

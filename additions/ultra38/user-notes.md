@@ -10,7 +10,7 @@ TSB Ultra is Tuned Simons' BASIC (TSB Neo 2.60.228) on an EasyFlash cartridge, w
 | $0801-$9FFF | BASIC program, variables, strings (38,911 bytes, as on a stock C64) |
 | $A000-$BFFF | **Ultra memory**: RAM under the BASIC ROM (8192 bytes). Today: machine code you reserve; later: `&` variables |
 | $C000-$CFFF | TSB's data and buffers at TSB Neo's addresses (as in TSB Neo) |
-| $DF20-$DFFF | TSB Ultra's switching core (EasyFlash RAM); $DF00-$DF1F stays free for an REU on Ultimate hardware |
+| $DF20-$DFFF | TSB Ultra's switching core (EasyFlash RAM); $DF00-$DF1F is unused |
 | $FF40-$FFFF | TSB Ultra's core under the KERNAL: keep programs out of it |
 
 ## Ultra memory
@@ -51,5 +51,5 @@ Programs written for TSB Neo that use its internal addresses need TSB Neo: type 
 
 ## REU
 
-A real EasyFlash and an REU cannot be used together (both answer at $DF00-$DFFF). On the Ultimate family use the
-"REU-aware" CRT (build/u38_reu.crt, EasyFlash subtype 1).
+Ultra is a cartridge; for REU programs, load TSB Neo from disk with the REU attached. A real EasyFlash and an REU cannot be
+used together (both answer at $DF00-$DFFF).
