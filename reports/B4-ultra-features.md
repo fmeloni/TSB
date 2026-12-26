@@ -65,6 +65,19 @@ state back before each one, so these runs do not show how a demo looks when star
 CRT is unchanged, its gate was not run. Logs: build/matrix_gate_13dec_ultra.txt, build/matrix_spike38_13dec.txt
 [Certain, VICE].
 
+**Check with VICE 3.11 (25 Dec; no goldens changed, the harness stays on 3.10):** `tests/matrix.sh gate
+build/u38_spike.crt` with 3.11, all 8 machines [Certain, VICE]:
+- Everything without an REU passes: demos 23/23 (show_drives known on three of the JiffyDOS-KERNAL machines), commands
+  21/21, all Ultra tests. Only frame counts differ slightly. core21 timed out once (pal-jiffy-jiffy), then passed 3 of 3 alone.
+- **The 4 scenarios with an REU fail on every machine** (img_viewer_koala, img_viewer_artstudio, writeimages2reu, tsb_reu).
+  3.11 detects that EasyFlash and REU both answer in $DF00-$DFFF and opens an "I/O read collision" box, which no one can
+  answer in a headless run. With `-iocollision 2` (AND both values) Ultra does not start: the CPU reads
+  00 10 00 00 at $DF20 instead of a9 36 85 01, Ultra's switching core. The REU-aware CRT fails in the same way: 3.11
+  does not limit the REU to $DF00-$DF1F for subtype 1.
+- So 3.10 is too lenient here, and 3.11 behaves as the documented hardware limit predicts for a real EasyFlash with an
+  REU. Our REU passes on 3.10 do not show that Ultra works with an REU on the Ultimate family: that needs the hardware.
+Log: build/matrix_gate_vice311.txt.
+
 ## Review of 30 Nov: what changed
 
 | Decision (Fafa, 30 Nov) | Done |

@@ -29,10 +29,8 @@ def program():
 def disk(prg, path):
     tmp = tempfile.mkdtemp(prefix="hwtest_")
     p = os.path.join(tmp, "p.prg"); open(p, "wb").write(prg)
-    c1541 = os.path.join(os.path.dirname(vicemon.find_vice()[0]), "c1541")
     if os.path.exists(path): os.remove(path)
-    subprocess.run([c1541, "-format", "tsb ultra hwtest,b4", "d64", path, "-write", p, "ultra-hwtest"],
-                   check=True, capture_output=True)
+    vicemon.c1541("-format", "tsb ultra hwtest,b4", "d64", path, "-write", p, "ultra-hwtest")
 
 
 def main(a):

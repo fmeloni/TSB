@@ -1,5 +1,6 @@
 # TSB Ultra tools
 
+- VICE: 3.10 in build/vice-3.10 (extracted on first use), private config in build/vice-home; see `vicemon.py` find_vice / vice_env.
 - `setup-linux.sh` builds ACME, xa65, flex and a headless VICE `x64sc` on Linux (about 5 minutes).
 - `run_crt.sh` boots a cartridge headless, dumps `$0000-$07FF` and prints the screen plus BASIC pointers.
 - `vicemon.py` drives x64sc through its binary monitor (frames, keys, held keys, memory, screenshots).

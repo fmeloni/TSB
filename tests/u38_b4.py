@@ -89,11 +89,10 @@ def mc_disk():
     subprocess.run([os.environ.get("ACME", "acme"), "-f", "cbm", "-o", prg, os.path.join(ROOT, "tests/u38/b4mc.a")],
                    check=True)
     d64 = vicemon.blank_d64(os.path.join(tmp, "b4.d64"))
-    c1541 = os.path.join(os.path.dirname(vicemon.find_vice()[0]), "c1541")
-    subprocess.run([c1541, d64, "-write", prg, "b4mc"], check=True, capture_output=True)
+    vicemon.c1541(d64, "-write", prg, "b4mc")
     big = os.path.join(tmp, "b4big.prg")
     open(big, "wb").write(bytes([0x00, 0xA0]) + b"\x60" * 256)
-    subprocess.run([c1541, d64, "-write", big, "b4big"], check=True, capture_output=True)
+    vicemon.c1541(d64, "-write", big, "b4big")
     return d64
 
 

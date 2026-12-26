@@ -38,8 +38,7 @@ def main(a):
     subprocess.run([os.environ.get("ACME", "acme"), "-f", "cbm", "-o", prg, os.path.join(ROOT, "tests/u38/a000.a")],
                    check=True)
     d64 = vicemon.blank_d64(os.path.join(tmp, "ram.d64"))
-    c1541 = os.path.join(os.path.dirname(vicemon.find_vice()[0]), "c1541")
-    subprocess.run([c1541, d64, "-write", prg, "a000"], check=True, capture_output=True)
+    vicemon.c1541(d64, "-write", prg, "a000")
     code = open(prg, "rb").read()[2:]
     bad = []
 

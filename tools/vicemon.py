@@ -13,7 +13,7 @@ CLI (what tools/run_crt.sh uses):
                    [--video pal|ntsc|oldntsc] [--kernal stock|jiffy] [--dos stock|jiffy] [-- extra x64sc args]
     Writes a 2-byte-load-address + $0000-$07FF dump (same format as the old monitor 'save').
 
-Env: X64SC, VICE_DATA (see run_crt.sh).
+Env: X64SC, VICE_DATA (see run_crt.sh). Default: VICE 3.10 in build/vice-3.10 (find_vice), private config (vice_env).
 Machine (defaults = the configuration all goldens were captured on: PAL, stock KERNAL, stock 1541 ROM):
     C64_VIDEO  pal | ntsc        VICE -model c64 / -model ntsc (VIC-II, CIA and clock of that machine)
                | oldntsc         VICE -model oldntsc: early NTSC C64, VIC-II 6567R56A (64 cycles/line, 262 lines);
@@ -25,21 +25,78 @@ Machine (defaults = the configuration all goldens were captured on: PAL, stock K
     JIFFY_KERNAL, JIFFY_DOS      other paths for the two JiffyDOS images (commercial; never committed)
     The CLI flags --video/--kernal/--dos of vicemon.py and demo_capture.py set these variables.
 """
-import os, socket, struct, subprocess, sys, time, zlib, shutil
+import os, shutil, socket, stat, struct, subprocess, sys, tempfile, time, zipfile, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JIFFY = {"kernal": os.path.join(ROOT, "corpus/roms/JiffyDOS_C64/JiffyDOS_C64_6.01.bin"),
          "dos": os.path.join(ROOT, "corpus/roms/JiffyDOS_1541/JiffyDOS_1541-II_6.00.bin")}
-MACVICE = os.path.expanduser("~/Applications/VICE-3.10-SDL2-BluetoothFix")
+VICE310 = os.path.join(ROOT, "build/vice-3.10")
+VICE310_ZIP = os.path.expanduser("~/Applications/VICE-3.10-bluetooth-fix.zip")
+VICE310_TOP = "VICE-3.10-SDL2-BluetoothFix/"      # the zip also holds a GTK build (not used)
+VICE_HOME = os.path.join(ROOT, "build/vice-home")
+
+
+def extract_vice310():
+    """build/vice-3.10/{bin,share} from Fafa's zip (nothing is installed outside the project). Built in a temporary
+    folder and renamed, so harness processes that start together never see half of it."""
+    tmp = tempfile.mkdtemp(prefix="vice-3.10.", dir=os.path.dirname(VICE310))
+    try:
+        with zipfile.ZipFile(VICE310_ZIP) as z:
+            for i in z.infolist():
+                if not i.filename.startswith((VICE310_TOP + "bin/", VICE310_TOP + "share/")): continue
+                rel = i.filename[len(VICE310_TOP):]; mode = i.external_attr >> 16
+                if ".app/" in rel: continue
+                i.filename = rel; out = z.extract(i, tmp)
+                if stat.S_ISLNK(mode):
+                    target = open(out).read(); os.remove(out); os.symlink(target, out)
+                elif not i.is_dir() and mode: os.chmod(out, stat.S_IMODE(mode))
+        try: os.rename(tmp, VICE310)
+        except OSError:
+            if not os.path.exists(os.path.join(VICE310, "bin/x64sc")): raise   # else: another process was first
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def find_vice():
-    x = os.environ.get("X64SC") or shutil.which("x64sc") or os.path.join(MACVICE, "bin/x64sc")
+    """(x64sc, data folder). X64SC overrides; else VICE 3.10 in build/vice-3.10, the version of all goldens, by explicit
+    path. x64sc from PATH only on other systems than macOS (tools/setup-linux.sh)."""
+    x = os.environ.get("X64SC")
+    if not x:
+        x = os.path.join(VICE310, "bin/x64sc")
+        if not os.path.exists(x):
+            if os.path.exists(VICE310_ZIP):
+                os.makedirs(os.path.dirname(VICE310), exist_ok=True); extract_vice310()
+            else:
+                x = shutil.which("x64sc") if sys.platform != "darwin" else None
+                if not x: raise SystemExit("VICE 3.10 not found: neither %s nor %s; set X64SC=..." % (VICE310, VICE310_ZIP))
     d = os.environ.get("VICE_DATA")
     if not d:
         cand = os.path.join(os.path.dirname(x), "../share/vice")
         d = os.path.realpath(cand) if os.path.isdir(os.path.join(cand, "C64")) else os.path.expanduser("~/vicedata")
     return x, d
+
+
+def vice_env():
+    """Environment for every VICE program: private home, config, state and cache folders in build/vice-home, so the user's
+    own ~/.config/vice (and ~/.local/state/vice, ~/.cache/vice) is never read or written."""
+    env = dict(os.environ, HOME=VICE_HOME)
+    for k, d in (("CONFIG", ".config"), ("STATE", ".local/state"), ("CACHE", ".cache"), ("DATA", ".local/share")):
+        env["XDG_%s_HOME" % k] = os.path.join(VICE_HOME, d)
+        os.makedirs(os.path.join(VICE_HOME, d, "vice"), exist_ok=True)
+    return env
+
+
+def vice_config():
+    """The private (empty) config file for -config; -default stays on the command line too."""
+    p = os.path.join(VICE_HOME, "vicerc")
+    if not os.path.exists(p): os.makedirs(VICE_HOME, exist_ok=True); open(p, "a").close()
+    return p
+
+
+def c1541(*args):
+    """Run VICE's c1541 (next to x64sc) with the private environment."""
+    subprocess.run([os.path.join(os.path.dirname(find_vice()[0]), "c1541"), *args], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=vice_env())
 
 
 def machine():
@@ -73,9 +130,7 @@ def machine_args():
 
 def blank_d64(path, name="scratch", ident="01"):
     """Create an empty formatted D64 with VICE's c1541 (next to x64sc)."""
-    c1541 = os.path.join(os.path.dirname(find_vice()[0]), "c1541")
-    subprocess.run([c1541, "-format", f"{name},{ident}", "d64", path], check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    c1541("-format", f"{name},{ident}", "d64", path)
     return path
 
 
@@ -101,7 +156,7 @@ class Vice:
     def __init__(self, crt=None, d64=None, extra=(), warp=True, truedrive=True, timeout=240, log=None, d64rw=False):
         x, data = find_vice()
         self.port = free_port()
-        args = [x, "-default", "-directory", data, "-silent", "-sounddev", "dummy",
+        args = [x, "-config", vice_config(), "-default", "-directory", data, "-silent", "-sounddev", "dummy",
                 "-binarymonitor", "-binarymonitoraddress", f"ip4://127.0.0.1:{self.port}"]
         # Power-on RAM: VICE's plain pattern, no random bit flips (default RAMInitRandomChance 10 flips ~2% of the
         # bytes with a time-based seed, so runs started in the same second agree and others don't: step 2.0
@@ -123,7 +178,7 @@ class Vice:
             args.append("-drive8truedrive" if truedrive else "+drive8truedrive")
         args += list(extra)
         self.log = open(log or os.devnull, "w")
-        env = dict(os.environ)
+        env = vice_env()
         env.setdefault("SDL_VIDEODRIVER", "dummy")  # no window from the SDL build; display_png still works
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT, env=env)
         self.deadline = time.time() + timeout

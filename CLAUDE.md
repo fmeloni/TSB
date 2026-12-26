@@ -289,11 +289,16 @@ the cartridge ships as TSB Neo + GO 64 only.
   (hence the corpus idiom IF A=0 THEN A=1:LOAD ...). SECURE (ON/OFF/0) hangs TSB Neo.
 
 ## Running tests on this Mac
-- VICE: ~/Applications/VICE-3.10-SDL2-BluetoothFix/bin/x64sc (ROMs in ../share/vice).
-  tools/run_crt.sh finds it automatically; override with X64SC=... and VICE_DATA=...
-- 25 Dec: that folder is gone from this Mac (VICE 3.11 is in /Applications); the 13 Dec gate ran on 3.10 unpacked from
-  ~/Applications/VICE-3.10-bluetooth-fix.zip, with X64SC=<unpacked>/bin/x64sc. Goldens are from 3.10; 3.11 not tested.
-  vicemon.py passes `+VICIIvsync`: with SDL3 behind Homebrew's sdl2-compat every monitor stop otherwise sleeps ~20 ms.
+- VICE (Fafa, 25 Dec): the harness stays on **VICE 3.10**, the version of all goldens, in build/vice-3.10 (bin/ and share/
+  only). tools/vicemon.py (find_vice) extracts it on first use from ~/Applications/VICE-3.10-bluetooth-fix.zip and runs it
+  by explicit path; override with X64SC=... and VICE_DATA=... Nothing is installed outside the project, never put it in
+  PATH, and never touch Fafa's own VICE 3.11 in /Applications.
+- VICE programs run with a private home and config in build/vice-home (vice_env, `-config` plus `-default`): the harness
+  never reads or writes ~/.config/vice. Start x64sc and c1541 only through vicemon (Vice, c1541()).
+- VICE 3.11 as a check only (25 Dec): same results as 3.10 except the 4 scenarios with an REU (img_viewer_koala,
+  img_viewer_artstudio, writeimages2reu, tsb_reu). 3.11 detects that EasyFlash and REU answer at the same address and
+  stops with an "I/O read collision" box (headless: timeout); no goldens for 3.11. reports/B4-ultra-features.md.
+- vicemon.py passes `+VICIIvsync`: with SDL3 behind Homebrew's sdl2-compat every monitor stop otherwise sleeps ~20 ms.
 - `make test` needs the released CRT copied to build/TSBneo.crt (source: corpus/simons/TSBneo_md_260228_disklike.crt).
 - Demo run: SCRFLAGS=-l tools/run_demo.sh build/TSBneo.crt corpus/tsbneo_260228.d64 center.dmo /tmp/x.bin
   (program names in lower case; -l decodes the lower/upper case charset).
