@@ -3,7 +3,84 @@
 Phase B4 of the plan, decisions of 29 Nov (CLAUDE.md, "Decisions for B4"), revised after Fafa's review of 30 Nov
 (next section). Build: `make build` → **build/u38_spike.crt** (TSB Ultra; it does not support an REU, see
 "26 Dec"). All results are from VICE 3.10 unless marked otherwise. First real-hardware
-runs: 13 Dec and 26 Dec (next sections).
+runs: 13 Dec, 26 Dec and 1 Jan 2027 (next sections).
+
+## 1 Jan 2027: 80s NTSC breadbin; Ultra repairs itself after RESTOR
+
+**Real hardware (Fafa, 1 Jan 2027)** [Certain, reported by Fafa]: NTSC breadbin from the 80s, stock KERNAL, cartridge on a
+Kung Fu Flash, SD2IEC drive. First real NTSC machine and first SD2IEC run.
+
+| Check | Result |
+|---|---|
+| Boot | correct |
+| Hardware test 1.2 | 10 pass, 0 fail (start-up screen skipped: FB64 had cleared it); video NTSC, 263 lines, 6567R8; KERNAL stock |
+| RUN/STOP+RESTORE, SYS 64738 before FB64 | correct |
+| After the SD2IEC file browser FB64 exits | **stock screen** (light blue/blue, upper case), RUN/STOP+RESTORE gives the stock screen too; TSB commands work |
+
+The VIC-II is the normal 6567R8 (65 cycles), not the 6567R56A, so the optional `oldntsc` machine is not needed for it.
+
+**Cause** [Likely: FB64's code was not examined; the symptoms are reproduced in VICE with SYS 65418:SYS 65409]: FB64 calls the
+KERNAL's RESTOR ($FF8A) and CINT ($FF81) when it exits. $0314-$0333 go back to the ROM defaults and the BASIC vectors
+survive. TSB's own main-loop hook then set only $0314 again, so RESTORE, BRK, LOAD and SAVE stayed with the KERNAL: no
+Ultra look after RESTORE, and no automatic Ultra memory reservation at LOAD.
+
+**Decision (Fafa, 1 Jan 2027), Ultra only; TSB Neo unchanged: Ultra repairs itself.**
+
+- Inventory [Certain, VICE, stock and JiffyDOS KERNAL]: Ultra, like TSB Neo, installs exactly five vectors in $0314-$0333:
+  **$0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332 SAVE**. The test checks this list after power-on.
+- At the return to direct mode (IMAIN, `sloop`) and at RUN (`ipr3`), each of the five that equals its entry in the
+  KERNAL's own RESTOR table ($FD30, read from the ROM in the machine) gets Ultra's value again. Any other value stays.
+- If at least one was repaired: border 6, background 6, text 15, lower/upper case, C= + SHIFT locked. The screen is not
+  cleared. The registers are written directly, because CHR$(14)/CHR$(8) would go to a printer while CMD is active.
+- Code in flash (bank 8, additions/ultra38/b4.a `u38_vecrdy`, `u38_vecrun`, `u38_vecfix`, `u38_look`). **Always-visible RAM used:
+  0 bytes** (31 still free). Bank 1: 329 -> 281 free, bank 8: 3,988 -> 3,829.
+- **Cost** (measured in VICE, screen off, far call included): **407 cycles per return to direct mode, 423 per RUN** (about
+  0.4 ms); 599 when all five are repaired. Nothing per statement: no hot path changed, so D4 was not measured again.
+
+**Three things that differ from what one might expect:**
+
+1. **A program's own IRQ handler now stays after `ready.`, which is a change from TSB Neo.** TSB Neo (and Ultra until now) sets
+   $0314 at every `ready.`, whatever it holds. Under the decision it stays, as on a stock C64. Consequence: a
+   program that saves $0314 and chains to it without checking whether it is already installed chains to itself when it
+   is run a second time, and hangs; TSB Neo's reset of $0314 hid that. RUN/STOP+RESTORE (and BRK) still put TSB's IRQ
+   back, as before: `sbrk` now does it itself. No BASIC program on the demo disk sets $0314.
+2. **Exception: TSB.HSG.** Its split screen (`\I`) is such a chaining handler ($7997) and relies on TSB Neo's reset. It
+   belongs to TSB, so at `ready.` it is replaced as in TSB Neo (recognised by its address and its `jmp ($79EB)`).
+3. **SYS 64738 does not recover Ultra when a program also resets $0300-$030B** (JSR $E453); the decision expected it to.
+   Ultra sees the SYS only through $0308, which is stock then, and the cartridge is off, so the KERNAL reset gives a
+   **stock C64**. **Only the reset button (or power) brings Ultra back** [Certain, VICE].
+
+Also by the decision's wording: CINT alone changes the colours and resets no vector, so nothing is repaired (RUN/STOP+RESTORE
+gives Ultra's look). A program that puts one of the five back to its ROM default on purpose (POKE 788,49:POKE 789,234)
+counts as reset: Ultra's vector and look come back at `ready.`.
+
+**Tests:** tests/u38_repair.py, 14 cases, in `make test` (PAL, NTSC), `make test-u38` and every machine's spike38 run:
+
+| Case | Result |
+|---|---|
+| RESTOR + CINT in direct mode; then RUN/STOP+RESTORE | five vectors and look back; RESTORE gives Ultra's look |
+| RESTOR alone | look back, the text on the screen stays |
+| RESTOR + CINT in a program, then RUN of a FLASH / a PLAY program | both work |
+| RESTOR and RUN with no `ready.` between (one line; inside a program) | FLASH and PLAY work (the RUN hook) |
+| Own IRQ handler, alone and after RESTOR | stays and keeps running; only the other vectors are repaired |
+| Own NMI vector | stays, colours untouched |
+| TSB.HSG split screen left on, program run twice | TSB's IRQ back both times, no hang |
+| JSR $E453 | limit as above; the reset button recovers |
+
+The previous CRT fails 9 of the 14. RESTORE is simulated at CPU level, as in u38_reset.
+
+**TSB Neo's CRT** (unchanged; `tests/u38_repair.py --neo`, PAL/NTSC, stock/JiffyDOS) [Certain, VICE]: the same behaviour after RESTOR
++ CINT, as expected: only $0314 comes back, the look stays stock, also after RUN/STOP+RESTORE.
+
+**FB64 itself was not run:** VICE does not emulate the SD2IEC. **Pending: Fafa on the real machine** (FB64, exit, then look at the
+screen, RUN/STOP+RESTORE, and a program with FLASH or PLAY).
+
+**Gate (1 Jan 2027 run)** [Certain, VICE]: `make test` green; `tests/matrix.sh gate build/u38_spike.crt` **PASS on all 8
+machines** in one run: demos 23/23 (22/23 + show_drives known on pal-jiffy-stock, ntsc-jiffy-stock and pal-jiffy-jiffy; 18
+skipped "needs TSB Neo", 3 "needs REU"), commands 21/21 (1 "needs REU"), core21 and all Ultra tests with u38_repair 14/14;
+`tests/matrix.sh spike38` PASS on all 8 again. TSB Neo's CRT is unchanged, its gate was not run. The U38_NEOCHECK build
+assembles (21 bytes of always-visible RAM, 210 of bank 8 free) but was not tested. Logs: build/make_test_1jan.log,
+build/matrix_gate_1jan_ultra.txt, build/matrix_spike38_1jan.txt.
 
 ## 26 Dec: Commodore 64 Ultimate; Ultra does not support an REU
 
@@ -425,13 +502,15 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
 ## Open items and risks
 
 1. Real hardware: Kung Fu Flash on a SixtyClone (Kawari PAL, JiffyDOS KERNAL) passed on 13 Dec with test 1.1. Pending:
-   EasyFlash 3, NTSC. Commodore 64 Ultimate (PAL, stock KERNAL) passed on 26 Dec with test 1.2, SYS 64738 and
+   EasyFlash 3; FB64 with the self-repair on the NTSC breadbin (that machine, 6567R8, stock KERNAL, passed test 1.2 on 1 Jan
+   2027). Commodore 64 Ultimate (PAL, stock KERNAL) passed on 26 Dec with test 1.2, SYS 64738 and
    RUN/STOP+RESTORE. No REU support (26 Dec).
 2. The reserve command is provisional (`MEM RESERVE n`); the final keyword comes with the Ultra memory feature.
 3. LOAD of a ,1 file opens it twice (start address first, file 127 reserved for that; an open file 127 of the program
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
-4. Old NTSC split screen not clean in Ultra or Neo (needs the raster probe, once Fafa's machine is known).
-5. Always-visible RAM: 31 bytes free; bank 8: 3,988 bytes free, bank 1: 329 (production build, 13 Dec).
+4. Old NTSC (6567R56A) split screen not clean in Ultra or Neo. Fafa's NTSC machine has the 6567R8, so this is not needed for it.
+   On VICE's `oldntsc` u38_reset also finds colour RAM not 15 after resets (previous CRT too; not in the gate).
+5. Always-visible RAM: 31 bytes free; bank 8: 3,829 bytes free, bank 1: 281 (production build, 1 Jan 2027).
 6. The Neo-only check is pending (future release). When it comes back: its false-negative risk (above), and rule 1
    flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56 — strings.bas's `b>=32768`
    got the warning at the first B4 gate; exempting it changes nothing on the demo disk.

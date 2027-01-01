@@ -79,7 +79,7 @@ is used; the Classic Simons slot is dropped.
   11. Ultra-51 unchanged as the later goal. Also an option to evaluate with it: "U1 / 47,103 bytes (BASIC to $BFFF,
      Neo's $C000 layout kept)".
   12. Real-hardware test of build/u38_spike.crt: pending Fafa's EasyFlash 3; B3 goes ahead meanwhile. Old-NTSC
-     (6567R56A) stays optional until Fafa says what his NTSC machine is.
+     (6567R56A) stays optional (Fafa's NTSC breadbin has the 6567R8, 1 Jan 2027).
 - B3 (done, reports/B3-port.md): build/u38_spike.crt = TSB Ultra (9 ROMH banks). Commands 22/22 (COLD's start-up
   screen intended), Ultra demo set 26/29 scenarios; DIRSELECT, EXTINSTALLER, SOUND2 use Neo's code/table at $8xxx
   (Neo-only, B4.4 rules proposed in the report). D4 met: median +4.5% / worst +11.4% (PAL), +4.4% / +11.3% (NTSC).
@@ -144,13 +144,13 @@ is used; the Classic Simons slot is dropped.
   (SKIP "needs TSB Neo" on Ultra CRTs, tools/demo_capture.py). tests/u38/strings.bas keeps b>=32768.
   **Decision (Fafa, 30 Nov, after the gate): NEW keeps the Ultra memory reservation** (from MEM RESERVE or from
   LOAD"x",8,1); only MEM RESERVE 0 or a reset ends it; RUN, CLR and loading a BASIC program keep it too. LOAD only grows
-  it (a file ending lower leaves it). Replaces "until NEW" in decision 8 of 29 Nov. Without U38_NEOCHECK there is no
-  ipr3 (RUN/NEW/CLR) hook at all.
+  it (a file ending lower leaves it). Replaces "until NEW" in decision 8 of 29 Nov. Without U38_NEOCHECK there was no
+  ipr3 (RUN/NEW/CLR) hook at all (since 1 Jan 2027: RUN's vector repair, below).
   Gate after the review (30 Nov): matrix gate PASS on all 8 for both CRTs (Ultra: 26/26 demos + 18 needs TSB Neo,
   commands 22/22), D4 unchanged (+4.5% / +11.4% PAL). Freed by the removal: 3616 bytes in bank 8, 10 in always-visible RAM.
 - **Real hardware, first run (Fafa, 13 Dec)**: Ultra boots and passes hardware test 1.1 (10 pass, start-up screen skipped
   as designed) on the SixtyClone, Kawari PAL, JiffyDOS KERNAL, Kung Fu Flash. JiffyDOS wedge commands do nothing under
-  Ultra (as under Neo) and break nothing; JiffyDOS fast loading works. C64 Ultimate: 26 Dec below. EasyFlash 3 / NTSC: pending.
+  Ultra (as under Neo) and break nothing; JiffyDOS fast loading works. C64 Ultimate: 26 Dec below. EasyFlash 3: pending. NTSC: 1 Jan 2027 below.
 - **Decisions (Fafa, 13 Dec), Ultra only, TSB Neo unchanged:**
   1. Every reset of a machine running Ultra returns to Ultra's look (border 6, background 6, text 15): power-on, reset
      button, SYS 64738, COLD, RUN/STOP+RESTORE.
@@ -174,6 +174,17 @@ is used; the Classic Simons slot is dropped.
   CRTs and still run on build/TSBneo.crt. Recommended path: TSB Neo loaded from its disk, no cartridge, REU attached;
   tests/neo_disk_reu.sh (`make test-neo-disk`, ~3 min; demo_capture.py `--disk-boot`) checks it on all 8 machines
   against Neo's goldens. reports/B4-ultra-features.md, section "26 Dec".
+- **Real hardware, 80s NTSC breadbin (Fafa, 1 Jan 2027)**: 6567R8, stock KERNAL, Kung Fu Flash, SD2IEC. Boot correct, hardware
+  test 1.2: NTSC, 263 lines, 10 pass, 0 fail (start-up screen skipped), RUN/STOP+RESTORE and SYS 64738 correct. After the SD2IEC
+  browser FB64 exits: stock look, RESTORE gives the stock screen, TSB commands still work.
+- **Decision (Fafa, 1 Jan 2027), Ultra only, TSB Neo unchanged: Ultra repairs itself.** At ready. (sloop) and at RUN (ipr3) each
+  of TSB's five KERNAL vectors ($0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332 SAVE) that holds its ROM default ($FD30
+  table) is reinstalled; any other value stays; if one was repaired, Ultra's look comes back (no clearing). Bank 8,
+  0 bytes of always-visible RAM, 407/423 cycles per ready./RUN. tests/u38_repair.py (make test, spike38; `--neo` records Neo).
+  Facts: TSB Neo's sloop sets $0314 at every ready.; Ultra no longer does, so a program's IRQ handler stays (sbrk puts
+  TSB's back at RESTORE/BRK). Exception: TSB.HSG's split-screen handler ($7997) is replaced at ready. as in Neo, or the
+  next \I chains it to itself. Limit: after a reset of $0300-$030B only the reset button brings Ultra back; SYS 64738 gives
+  a stock C64 (Ultra cannot see that SYS). FB64 itself: pending on hardware. reports/B4-ultra-features.md, "1 Jan 2027".
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 
@@ -239,7 +250,7 @@ is used; the Classic Simons slot is dropped.
 - **D-2.0b (decided 29 Nov):** TSB.HSG split screen on NTSC: Neo unchanged; Ultra adjusts the delay loop
   from $02A6. Add a picture-based check of the split screen on PAL and NTSC (memory goldens can't see it).
 - Optional machine `oldntsc` (VICE `-model oldntsc`, VIC-II 6567R56A, 64 cycles/line): in tests/matrix.sh on request
-  only, not in the default runs until Fafa says whether his NTSC C64 has that chip.
+  only, not in the default runs (Fafa's NTSC C64 has the 6567R8, 1 Jan 2027).
 
 Ultra also publishes a compatibility address map (jiffy counter, hooks, entry points, settings) so
 Neo-only programs can be ported by changing addresses.

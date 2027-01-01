@@ -5,7 +5,7 @@
 #   tests/matrix.sh gate [crt]    before each gate: full suites on all 8 machines    (~60 min)
 #   tests/matrix.sh disk [crt]    the disk-heavy subset on all 8 machines
 #   tests/matrix.sh oldntsc [crt] optional: full suites on the 4 oldntsc machines (VICE -model oldntsc, VIC-II
-#                                 6567R56A). Not part of change/gate until Fafa says whether his NTSC C64 has that chip.
+#                                 6567R56A). Not part of change/gate (Fafa's NTSC C64 has the 6567R8, 1 Jan 2027).
 #   tests/matrix.sh spike38       phase B2.2: the Ultra flash spike tests (tests/u38_spike.py, build/u38_spike.crt;
 #                                 CRT-independent) on all 8 machines; gate also runs them
 #   MACHINES="m1 m2 ..." tests/matrix.sh gate [crt]   any list of machines, e.g. oldntsc-stock-stock
@@ -66,6 +66,7 @@ spike38() {  # spike38 <machine>: tests/u38_spike.py
   if [[ $m == *jiffy* ]] && [ ! -f "${JIFFY_KERNAL:-corpus/roms/JiffyDOS_C64/JiffyDOS_C64_6.01.bin}" ]; then return; fi
   { python3 tests/u38_spike.py --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_reset.py --video $video --kernal $kernal --dos $dos &&
+    python3 tests/u38_repair.py --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_ultra_ram.py --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_b4.py -j $J --video $video --kernal $kernal --dos $dos &&
     python3 tests/u38_hwtest.py --video $video --kernal $kernal --dos $dos; } > "$log" 2>&1; local rc=$?

@@ -37,6 +37,19 @@ the program and clears the screen. After each of them: border and background blu
 case, and C= + SHIFT locked (`PRINT CHR$(9)` unlocks it). Machine code that jumps to the KERNAL's reset ($FCE2) by itself
 gives a stock C64; press the reset button to return.
 
+## Programs that reset the C64's vectors (FB64 and others)
+
+Some machine-code programs, such as the SD2IEC file browser **FB64**, put the KERNAL's vectors and screen colours back to
+the stock C64's when they exit. TSB Ultra repairs itself: at the next `ready.`, and at RUN, its own vectors and its look (blue
+screen, light grey text, lower/upper case, C= + SHIFT locked) come back. The text on the screen stays.
+
+- An interrupt handler of your own (`$0314`, `$0318`...) is left alone, also after the program ends. (TSB Neo removes an
+  IRQ handler at `ready.`) RUN/STOP+RESTORE puts TSB's IRQ handler back. A handler that chains to the old `$0314` must
+  check that it is not already installed, or the second RUN makes it call itself.
+- If a program changes only the colours (the KERNAL's CINT, `SYS 65409`), press RUN/STOP+RESTORE.
+- **Limit:** if a program also resets the BASIC vectors (`$0300-$030B`), TSB's commands are gone and Ultra cannot repair
+  itself. **Press the reset button.** `SYS 64738` gives a stock C64 in that case.
+
 ## JiffyDOS
 
 JiffyDOS's fast loading works. Its short commands (`@`, `/`, `↑`, `%`, `←`) do not, as in TSB Neo: TSB uses the BASIC

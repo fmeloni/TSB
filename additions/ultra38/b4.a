@@ -1,6 +1,7 @@
 ; -----------------------------------------------------------------------------
 ; TSB Ultra - phase B4 code in flash bank U38_B4_BANK (included in that bank's extras by tools/u38gen.py):
 ;   - start-up screen (decision 9 of 29 Nov) and the GO mode table (B4.2), moved here from bank 1
+;   - Ultra repairs itself: the KERNAL vectors after a program called RESTOR (1 Jan 2027)
 ;   - MEM RESERVE n (B4's provisional reserve command) and LOAD's automatic reservation (decision 3b)
 ;   - only with U38_NEOCHECK (build flag, OFF by default; Fafa 30 Nov: "pending, future release"): the Neo-only
 ;     check at RUN and at LOAD (B4.4, decision 3a), the warning, the too-large rule and the switch to TSB Neo
@@ -50,11 +51,7 @@ b4_memnrml	+FJ memnrml, BK_MEMNRML
 ; row 1 banner, row 3 BASIC bytes free
 ; (MEMSIZ - TXTTAB), row 4 Ultra memory bytes free, READY. on row 6. Both numbers computed here.
 u38_banner
-	lda #6
-	sta $d020
-	sta $d021
-	lda #15
-	sta $0286
+	jsr u38_look
 	ldy #u38_scr1
 	jsr b4_print
 	sec
@@ -76,6 +73,92 @@ u38_banner
 	ldy #u38_scr3
 	jsr b4_print
 	jmp b4_new
+
+; =============================================================================
+; Ultra repairs itself (Fafa, 1 Jan 2027). A program (e.g. the SD2IEC browser FB64) that calls the KERNAL's RESTOR puts
+; $0314-$0333 back to the ROM defaults, while the BASIC vectors, and so TSB's commands, survive.
+;   u38_vecrdy  at the return to direct mode, from bank 1's sloop (IMAIN), instead of TSB Neo's own store to $0314
+;   u38_vecrun  at RUN, from bank 1's ipr3 (A = token, Y = 0; returns A = token, Y = 0, Z set for ipr3's "beq ipr4")
+;   u38_vecfix  each vector of vf_tab that holds its default in the KERNAL's own RESTOR table ($fd30) gets Ultra's
+;               value again, any other value (a program's handler) stays; if one was repaired: Ultra's look, no clearing
+; TSB Neo's sloop sets $0314 at every return to direct mode. TSB.HSG relies on it: its split screen (\I) saves $0314
+; and chains to it, so with its own handler still there the next \I would chain it to itself. HSG's handler is TSB's own,
+; not a program's: it is replaced here as in TSB Neo (no look).
+u38_vecrdy
+	lda $0314
+	cmp #<$7997
+	bne u38_vecfix
+	lda $0315
+	cmp #>$7997
+	bne u38_vecfix
+	ldx #2			; TSB.HSG's code there: jmp ($79eb) at $79a3
+-	lda $79a3,x
+	cmp vf_hsg,x
+	bne u38_vecfix
+	dex
+	bpl -
+	php
+	sei
+	lda #<u_irq
+	sta $0314
+	lda #>u_irq
+	sta $0315
+	plp
+u38_vecfix
+	php
+	sei
+	ldy #0			; nothing repaired yet
+	ldx #$1e
+-	lda vf_tab+1,x
+	beq +			; not one of TSB's vectors
+	lda $0314,x
+	cmp $fd30,x
+	bne +
+	lda $0315,x
+	cmp $fd31,x
+	bne +
+	lda vf_tab,x
+	sta $0314,x
+	lda vf_tab+1,x
+	sta $0315,x
+	iny
++	dex
+	dex
+	bpl -
+	tya
+	beq +
+	jsr u38_look
++	plp
+	rts
+u38_vecrun
+	cmp #$8a		; (ipr3 also handles CLR and NEW)
+	bne +
+	pha
+	jsr u38_vecfix
+	pla
++	ldy #0
+	rts
+; Ultra's values for $0314-$0333 (0: TSB has no handler there)
+vf_tab	!word u_irq, u_brk, u_nmi	; $0314 IRQ, $0316 BRK, $0318 NMI
+	!fill 22, 0			; $031a-$032f
+	!word u_load, u_save		; $0330 LOAD, $0332 SAVE
+!if * - vf_tab != 32 { !error "b4.a: vf_tab must cover $0314-$0333" }
+vf_hsg	!byte $6c, $eb, $79
+; Ultra's look (Fafa, 13 Dec): border and background 6, text 15, lower/upper-case set, C= + SHIFT locked. Written directly:
+; CHR$(14) and CHR$(8) would go to a printer or file while CMD is active.
+u38_look
+	lda #6
+	sta $d020
+	sta $d021
+	lda #15
+	sta $0286
+	lda $d018
+	ora #$02
+	sta $d018
+	lda $0291
+	ora #$80
+	sta $0291
+	rts
 
 ; print the text at b4_texts + Y (one page), 0 ends
 b4_print
@@ -197,7 +280,7 @@ u38_toneo
 !ifdef U38_NEOCHECK {
 ; =============================================================================
 ; RUN (bank 1's ipr3, A = token, Y = 0): the Neo-only check. NEW, RUN and CLR keep the Ultra memory reservation
-; (Fafa, 30 Nov: only MEM RESERVE 0 or a reset ends it), so without U38_NEOCHECK there is no ipr3 hook at all.
+; (Fafa, 30 Nov: only MEM RESERVE 0 or a reset ends it).
 ; Returns A = token, Y = 0, Z set (ipr3 goes on with "beq ipr4").
 u38_runchk
 	cmp #$8a
