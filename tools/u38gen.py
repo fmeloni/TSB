@@ -796,20 +796,12 @@ class FlashGen(Gen):
         bo = [i for i in self.ins if L["sbrk"] <= i["addr"] < L["rs232nmi"] and i["mn"] == "jsr" and i["opnd"] == "bsout"]
         assert len(bo) == 1
         lines[bo[0]["line"] - 1] += "\n\tlda #8\t\t; u38: C= + SHIFT locked\n\tjsr bsout\n\tlda #$93\n\tjsr bsout"
-        # Ultra repairs itself (Fafa, 1 Jan 2027): sloop (IMAIN) no longer sets $0314 whatever it holds, but calls
-        # u38_vecrdy (bank 8, b4.a) once the text screen is back: KERNAL vectors at their ROM defaults are
-        # reinstalled, a program's own handler stays. RUN/STOP+RESTORE and BRK (sbrk) set $0314 themselves, so they
-        # still get rid of any handler, as in TSB Neo (there through sloop) and on a stock C64.
+        # Ultra repairs itself (Fafa, 1 Jan 2027): sloop (IMAIN) first looks for KERNAL vectors at their ROM defaults
+        # (u38_vecfix, bank 8, b4.a), then sets $0314 whatever it holds, as TSB Neo. The order matters: after the store a
+        # reset $0314 could not be told any more. Both inside sloop's sei.
         blk = [i for i in self.ins if L["sloop"] <= i["addr"] < L["auto"]]
         assert [i["mn"] for i in blk[:5]] == ["sei", "lda", "sta", "lda", "sta"] and blk[4]["val"] == 0x0314, blk[:5]
-        irqset = "\n".join("\t" + lines[i["line"] - 1].split(";")[0].strip() for i in blk[1:5])
-        for i in blk[1:5]: lines[i["line"] - 1] = ""
-        af = [i for i in blk if i["opnd"] == "autoflag"]
-        assert len(af) == 1 and af[0]["mn"] == "lda"
-        lines[af[0]["line"] - 1] = "\tjsr u38_vecrdy__A\t; u38: KERNAL vectors back after RESTOR\n" + lines[af[0]["line"] - 1]
-        n_ = ln_of("sbrk") - 1
-        assert re.match(r"^sbrk\tlda #\$04", lines[n_]), lines[n_]
-        lines[n_] = "sbrk" + irqset + "\t; u38: (TSB Neo: in sloop)\n" + lines[n_][4:]
+        lines[blk[0]["line"] - 1] += "\n\tjsr u38_vecfix__A\t; u38: KERNAL vectors back after RESTOR"
         # GRAPHICS: TSB.HSG as on the TSB Neo disk chains to TSB Neo at $80eb and $9567: patched in RAM after loading
         bg = [i for i in self.ins if L["befgraphics"] <= i["addr"] < L["befgraphics"] + 12 and i["mn"] == "bcs"][0]
         lines[bg["line"] - 1] += "\n\tjsr u38_hsgpatch\t; u38: TSB.HSG's jumps into TSB Neo"
@@ -1620,7 +1612,7 @@ ui_poke	plp
 ui_sys	plp
 	+RX f_sys
 u38_banner__A	+FJ u38_banner, U38_B4_BANK
-u38_vecrdy__A	+FC u38_vecrdy, U38_B4_BANK, 1
+u38_vecfix__A	+FC u38_vecfix, U38_B4_BANK, 1
 u38_vecrun__A	+FC u38_vecrun, U38_B4_BANK, 1
 !ifdef U38_NEOCHECK {
 u38_runchk__A	+FC u38_runchk, U38_B4_BANK, 1

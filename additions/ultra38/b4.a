@@ -77,33 +77,11 @@ u38_banner
 ; =============================================================================
 ; Ultra repairs itself (Fafa, 1 Jan 2027). A program (e.g. the SD2IEC browser FB64) that calls the KERNAL's RESTOR puts
 ; $0314-$0333 back to the ROM defaults, while the BASIC vectors, and so TSB's commands, survive.
-;   u38_vecrdy  at the return to direct mode, from bank 1's sloop (IMAIN), instead of TSB Neo's own store to $0314
-;   u38_vecrun  at RUN, from bank 1's ipr3 (A = token, Y = 0; returns A = token, Y = 0, Z set for ipr3's "beq ipr4")
 ;   u38_vecfix  each vector of vf_tab that holds its default in the KERNAL's own RESTOR table ($fd30) gets Ultra's
-;               value again, any other value (a program's handler) stays; if one was repaired: Ultra's look, no clearing
-; TSB Neo's sloop sets $0314 at every return to direct mode. TSB.HSG relies on it: its split screen (\I) saves $0314
-; and chains to it, so with its own handler still there the next \I would chain it to itself. HSG's handler is TSB's own,
-; not a program's: it is replaced here as in TSB Neo (no look).
-u38_vecrdy
-	lda $0314
-	cmp #<$7997
-	bne u38_vecfix
-	lda $0315
-	cmp #>$7997
-	bne u38_vecfix
-	ldx #2			; TSB.HSG's code there: jmp ($79eb) at $79a3
--	lda $79a3,x
-	cmp vf_hsg,x
-	bne u38_vecfix
-	dex
-	bpl -
-	php
-	sei
-	lda #<u_irq
-	sta $0314
-	lda #>u_irq
-	sta $0315
-	plp
+;               value again, any other value (a program's handler) stays; if one was repaired: Ultra's look, no clearing.
+;               Called at the return to direct mode from bank 1's sloop (IMAIN), before its own store to $0314: TSB's IRQ
+;               is set there whatever $0314 holds, as in TSB Neo, and that alone never brings the look back.
+;   u38_vecrun  at RUN, from bank 1's ipr3 (A = token, Y = 0; returns A = token, Y = 0, Z set for ipr3's "beq ipr4")
 u38_vecfix
 	php
 	sei
@@ -143,7 +121,6 @@ vf_tab	!word u_irq, u_brk, u_nmi	; $0314 IRQ, $0316 BRK, $0318 NMI
 	!fill 22, 0			; $031a-$032f
 	!word u_load, u_save		; $0330 LOAD, $0332 SAVE
 !if * - vf_tab != 32 { !error "b4.a: vf_tab must cover $0314-$0333" }
-vf_hsg	!byte $6c, $eb, $79
 ; Ultra's look (Fafa, 13 Dec): border and background 6, text 15, lower/upper-case set, C= + SHIFT locked. Written directly:
 ; CHR$(14) and CHR$(8) would go to a printer or file while CMD is active.
 u38_look

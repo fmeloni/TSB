@@ -3,15 +3,18 @@
 
   tests/u38_repair.py [--video pal|ntsc] [--kernal stock|jiffy] [--dos stock|jiffy] [--crt FILE] [--only TEXT] [--neo]
 
-At the return to direct mode and at RUN, each of TSB's KERNAL vectors ($0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332
+At the return to direct mode TSB's IRQ vector is set whatever $0314 holds, as in TSB Neo. At the return to direct mode and at
+RUN, each of TSB's KERNAL vectors ($0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332
 SAVE) that holds its ROM default gets Ultra's value again; any other value stays. If one was repaired: border 6,
 background 6, text 15, lower/upper case, C= + SHIFT locked, without clearing the screen. Cases:
   - inventory: after power-on exactly these five vectors of $0314-$0333 differ from the ROM's RESTOR table ($FD30)
   - RESTOR + CINT in direct mode, then RUN/STOP+RESTORE; RESTOR alone: the text on the screen stays
   - RESTOR + CINT in a program, then RUN of a program with FLASH / PLAY; RESTOR and RUN with no ready. between them
     (one direct line, and inside a program): TSB's interrupt features work
-  - a program's own IRQ handler stays (also when the other vectors are repaired) and RUN/STOP+RESTORE removes it; a
-    program's own NMI vector stays, and then nothing is repaired: colours etc. as the program left them
+  - a program's own IRQ handler runs until the program ends and is replaced at ready. as in TSB Neo; that alone never brings
+    the look back (colours, character set, lock as the program or the user left them); after RESTOR it does
+  - at RUN an own IRQ handler stays; a program's own NMI vector stays also at ready.
+  - POKE 53280,0:POKE 53281,0 in direct mode: the colours stay
   - TSB.HSG's split screen left on at the end of a program: TSB's IRQ again, and the program runs a second time
   - limit: a program that also resets the BASIC vectors (JSR $E453) ends Ultra; the reset button brings it back. SYS 64738
     gives a stock C64 then (nothing of Ultra sees the SYS, and the cartridge is off)
@@ -26,10 +29,6 @@ import vicemon, demo_capture, u38_reset  # noqa: E402
 D64 = os.path.join(ROOT, "corpus/tsbneo_260228.d64")
 OURS = {0x314, 0x316, 0x318, 0x330, 0x332}
 OWN = 0x033C            # the test's IRQ handler: inc $02A7 : jmp $EA31; installer at $0344
-OWN_IRQ = ("10 fori=0to18:readx:poke828+i,x:next:sys836\n"
-           "20 data 238,167,2,76,49,234,0,0,120,169,60,141,20,3,169,3,141,21,3\n"
-           "30 poke847,88:poke848,96\n")
-# (the installer's last bytes, cli : rts, must be there before sys836: line 30's pokes go first)
 OWN_IRQ = ("10 fori=0to20:readx:poke828+i,x:next\n"
            "20 data 238,167,2,76,49,234,0,0,120,169,60,141,20,3,169,3,141,21,3,88,96\n")
 
@@ -153,22 +152,35 @@ def main(a):
         program(v, "10 if peek(680)=1 then 100\n20 poke 680,1:sys 65418:sys 65409:run\n" + FLASH); v.watch = None
         v.frames(30); flashing(v); need(vectors(v) == b0, "vectors while the program runs")
 
-    def counting(v, t):
-        x = v.mem(0x2A7, 0x2A7, "ram")[0]; v.frames(20)
-        need(v.mem(0x2A7, 0x2A7, "ram")[0] != x, t + ": the program's IRQ handler does not run")
+    def counter(v): return v.mem(0x2A7, 0x2A7, "ram")[0]
+
+    def replaced(v, b0, lk):
+        need(vectors(v) == b0, f"at ready.: $0314 = ${vectors(v)[0x314]:04X}, TSB's IRQ expected")
+        need(look(v) == lk, f"at ready.: look {look(v)}, expected {lk}")
+        x = counter(v); v.frames(20); need(counter(v) == x, "the program's IRQ handler still runs at ready.")
+
+    SPOILED = (2, 0, 1, 0, 0)           # u38_reset.spoil
 
     def c_own_irq(v, b0):
-        program(v, OWN_IRQ + "30 poke 53280,2:sys 836\n"); v.watch = None; u38_reset.settle(v, 60)
-        need(vectors(v) == {**b0, 0x314: OWN}, f"$0314 = ${vectors(v)[0x314]:04X}")
-        need(look(v) == (2, 6, 15, 1, 1), f"nothing was repaired, but the look changed: {look(v)}")
-        counting(v, "at ready."); v.type('print "x"\r'); v.frames(60); v.type("10 end\rrun\r"); v.frames(100)
-        counting(v, "after RUN"); need(vectors(v)[0x314] == OWN, "$0314 after more lines and RUN")
-        restore_look(v); need(vectors(v) == b0, "RUN/STOP+RESTORE leaves the program's handler in")
+        u38_reset.spoil(v)
+        program(v, OWN_IRQ + "30 poke 679,0:sys 836:for i=1 to 500:next\n"); v.watch = None; u38_reset.settle(v, 100)
+        need(counter(v) > 10, f"the handler did not run during the program ({counter(v)})")
+        replaced(v, b0, SPOILED)
+
+    def c_own_irq_run(v, b0):           # RUN keeps the ROM-default rule: an own handler set in the same line stays
+        program(v, OWN_IRQ); v.watch = None; u38_reset.settle(v, 60); u38_reset.spoil(v)
+        program(v, "10 goto 10\n", run=False); v.type("sys 836:run\r"); v.frames(60)
+        need(vectors(v) == {**b0, 0x314: OWN}, f"while running: $0314 = ${vectors(v)[0x314]:04X}")
+        need(look(v) == SPOILED, f"RUN changed the look: {look(v)}")
 
     def c_own_irq_restor(v, b0):
         program(v, OWN_IRQ + "30 sys 65418:sys 65409:sys 836\n"); v.watch = None; u38_reset.settle(v, 60)
-        need(vectors(v) == {**b0, 0x314: OWN}, f"$0314 = ${vectors(v)[0x314]:04X}"); need(look(v) == ULTRA, f"look {look(v)}")
-        counting(v, "at ready.")
+        replaced(v, b0, ULTRA)
+
+    def c_colours(v, b0):
+        v.type("poke 53280,0:poke 53281,0\r"); u38_reset.settle(v, 60)
+        v.type('print "x"\r10 end\rrun\r'); v.frames(100); u38_reset.settle(v, 60)
+        need(look(v) == (0, 0, 15, 1, 1), f"look {look(v)}"); need(vectors(v) == b0, "vectors")
 
     def c_own_nmi(v, b0):
         u38_reset.spoil(v)
@@ -215,8 +227,10 @@ def main(a):
              ("SYS 65418:RUN in one line, FLASH", c_line_run(FLASH, flashing), {}),
              ("SYS 65418:RUN in one line, PLAY", c_line_run(PLAY, playing), {}),
              ("RESTOR and RUN inside a program, FLASH", c_inner_run, {}),
-             ("program's own IRQ handler stays", c_own_irq, {}),
-             ("own IRQ handler after RESTOR: others repaired", c_own_irq_restor, {}),
+             ("own IRQ handler is replaced at ready. as in TSB Neo, colours unchanged", c_own_irq, {}),
+             ("own IRQ handler stays at RUN", c_own_irq_run, {}),
+             ("own IRQ handler after RESTOR: replaced, look back", c_own_irq_restor, {}),
+             ("POKE 53280,0:POKE 53281,0 in direct mode: colours stay", c_colours, {}),
              ("own NMI vector stays", c_own_nmi, {}),
              ("TSB.HSG split screen, program run twice", c_hsg, {"d64": D64}),
              ("BASIC vectors reset too ($E453): limit", c_limit, {})]

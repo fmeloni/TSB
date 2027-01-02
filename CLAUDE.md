@@ -180,11 +180,13 @@ is used; the Classic Simons slot is dropped.
 - **Decision (Fafa, 1 Jan 2027), Ultra only, TSB Neo unchanged: Ultra repairs itself.** At ready. (sloop) and at RUN (ipr3) each
   of TSB's five KERNAL vectors ($0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332 SAVE) that holds its ROM default ($FD30
   table) is reinstalled; any other value stays; if one was repaired, Ultra's look comes back (no clearing). Bank 8,
-  0 bytes of always-visible RAM, 407/423 cycles per ready./RUN. tests/u38_repair.py (make test, spike38; `--neo` records Neo).
-  Facts: TSB Neo's sloop sets $0314 at every ready.; Ultra no longer does, so a program's IRQ handler stays (sbrk puts
-  TSB's back at RESTORE/BRK). Exception: TSB.HSG's split-screen handler ($7997) is replaced at ready. as in Neo, or the
-  next \I chains it to itself. Limit: after a reset of $0300-$030B only the reset button brings Ultra back; SYS 64738 gives
-  a stock C64 (Ultra cannot see that SYS). FB64 itself: pending on hardware. reports/B4-ultra-features.md, "1 Jan 2027".
+  0 bytes of always-visible RAM, 398/423 cycles per ready./RUN. tests/u38_repair.py (make test, spike38; `--neo` records Neo).
+  Follow-up (Fafa, same day): **$0314 is set at every ready. whatever it holds, exactly as TSB Neo** (sloop; not at RUN), so a
+  program's IRQ handler ends at ready.; the other four keep the ROM-default rule. The look comes back ONLY when one of the
+  five held its ROM default; the plain $0314 store never triggers it (user colours stay). u38_vecfix must run before
+  sloop's store to $0314. Why Neo's rule matters: TSB.HSG's split screen (\I) chains to $0314 and would chain to itself.
+  Limit: after a reset of $0300-$030B only the reset button brings Ultra back; SYS 64738 gives a stock C64 (Ultra cannot
+  see that SYS). FB64 itself: pending on hardware. reports/B4-ultra-features.md, "1 Jan 2027".
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 

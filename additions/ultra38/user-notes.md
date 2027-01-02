@@ -43,9 +43,9 @@ Some machine-code programs, such as the SD2IEC file browser **FB64**, put the KE
 the stock C64's when they exit. TSB Ultra repairs itself: at the next `ready.`, and at RUN, its own vectors and its look (blue
 screen, light grey text, lower/upper case, C= + SHIFT locked) come back. The text on the screen stays.
 
-- An interrupt handler of your own (`$0314`, `$0318`...) is left alone, also after the program ends. (TSB Neo removes an
-  IRQ handler at `ready.`) RUN/STOP+RESTORE puts TSB's IRQ handler back. A handler that chains to the old `$0314` must
-  check that it is not already installed, or the second RUN makes it call itself.
+- As in TSB Neo, TSB's own IRQ handler (`$0314`) is back at every `ready.`: an IRQ handler of your own works while your
+  program runs and ends with it. Your own BRK, NMI, LOAD and SAVE vectors (`$0316`, `$0318`, `$0330`, `$0332`) stay.
+- Colours and character set that you or a program chose stay, unless the C64's vectors were reset.
 - If a program changes only the colours (the KERNAL's CINT, `SYS 65409`), press RUN/STOP+RESTORE.
 - **Limit:** if a program also resets the BASIC vectors (`$0300-$030B`), TSB's commands are gone and Ultra cannot repair
   itself. **Press the reset button.** `SYS 64738` gives a stock C64 in that case.

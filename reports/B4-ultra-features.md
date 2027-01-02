@@ -24,37 +24,36 @@ KERNAL's RESTOR ($FF8A) and CINT ($FF81) when it exits. $0314-$0333 go back to t
 survive. TSB's own main-loop hook then set only $0314 again, so RESTORE, BRK, LOAD and SAVE stayed with the KERNAL: no
 Ultra look after RESTORE, and no automatic Ultra memory reservation at LOAD.
 
-**Decision (Fafa, 1 Jan 2027), Ultra only; TSB Neo unchanged: Ultra repairs itself.**
+**Decisions (Fafa, 1 Jan 2027, with the follow-up of the same day), Ultra only; TSB Neo unchanged: Ultra repairs itself.**
 
 - Inventory [Certain, VICE, stock and JiffyDOS KERNAL]: Ultra, like TSB Neo, installs exactly five vectors in $0314-$0333:
   **$0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332 SAVE**. The test checks this list after power-on.
 - At the return to direct mode (IMAIN, `sloop`) and at RUN (`ipr3`), each of the five that equals its entry in the
   KERNAL's own RESTOR table ($FD30, read from the ROM in the machine) gets Ultra's value again. Any other value stays.
-- If at least one was repaired: border 6, background 6, text 15, lower/upper case, C= + SHIFT locked. The screen is not
+- Follow-up: **$0314 is then set at every `ready.`, whatever it holds, exactly as in TSB Neo** (at RUN it is not). This alone never
+  brings the look back: colours and character set of the user or a program stay.
+- Only if at least one held its ROM default: border 6, background 6, text 15, lower/upper case, C= + SHIFT locked. The screen is not
   cleared. The registers are written directly, because CHR$(14)/CHR$(8) would go to a printer while CMD is active.
-- Code in flash (bank 8, additions/ultra38/b4.a `u38_vecrdy`, `u38_vecrun`, `u38_vecfix`, `u38_look`). **Always-visible RAM used:
-  0 bytes** (31 still free). Bank 1: 329 -> 281 free, bank 8: 3,988 -> 3,829.
-- **Cost** (measured in VICE, screen off, far call included): **407 cycles per return to direct mode, 423 per RUN** (about
-  0.4 ms); 599 when all five are repaired. Nothing per statement: no hot path changed, so D4 was not measured again.
+- Code in flash (bank 8, additions/ultra38/b4.a `u38_vecrun`, `u38_vecfix`, `u38_look`). **Always-visible RAM used:
+  0 bytes** (31 still free). Bank 1: 329 -> 281 free, bank 8: 3,988 -> 3,872.
+- **Cost** (measured in VICE, screen off, far call included): **398 cycles per return to direct mode, 423 per RUN** (about
+  0.4 ms); 590 when all five are repaired. Nothing per statement: no hot path changed, so D4 was not measured again.
 
-**Three things that differ from what one might expect:**
+**SYS 64738 does not recover Ultra when a program also resets $0300-$030B** (JSR $E453); the decision expected it to.
+Ultra sees the SYS only through $0308, which is stock then, and the cartridge is off, so the KERNAL reset gives a
+**stock C64**. **Only the reset button (or power) brings Ultra back** [Certain, VICE].
 
-1. **A program's own IRQ handler now stays after `ready.`, which is a change from TSB Neo.** TSB Neo (and Ultra until now) sets
-   $0314 at every `ready.`, whatever it holds. Under the decision it stays, as on a stock C64. Consequence: a
-   program that saves $0314 and chains to it without checking whether it is already installed chains to itself when it
-   is run a second time, and hangs; TSB Neo's reset of $0314 hid that. RUN/STOP+RESTORE (and BRK) still put TSB's IRQ
-   back, as before: `sbrk` now does it itself. No BASIC program on the demo disk sets $0314.
-2. **Exception: TSB.HSG.** Its split screen (`\I`) is such a chaining handler ($7997) and relies on TSB Neo's reset. It
-   belongs to TSB, so at `ready.` it is replaced as in TSB Neo (recognised by its address and its `jmp ($79EB)`).
-3. **SYS 64738 does not recover Ultra when a program also resets $0300-$030B** (JSR $E453); the decision expected it to.
-   Ultra sees the SYS only through $0308, which is stock then, and the cartridge is off, so the KERNAL reset gives a
-   **stock C64**. **Only the reset button (or power) brings Ultra back** [Certain, VICE].
+**First version and follow-up.** The first version (commit 2b49146) left a program's own IRQ handler in place at `ready.`, with an
+exception for TSB.HSG, whose split screen (`\I`) saves $0314 and chains to it: with its handler still there, the next
+run would chain it to itself and hang. Fafa's follow-up returns $0314 to TSB Neo's behaviour, so the exception is gone. The
+ROM-default check runs just before `sloop`'s own store to $0314, in the same SEI; after the store a reset $0314 could
+not be told any more.
 
 Also by the decision's wording: CINT alone changes the colours and resets no vector, so nothing is repaired (RUN/STOP+RESTORE
 gives Ultra's look). A program that puts one of the five back to its ROM default on purpose (POKE 788,49:POKE 789,234)
 counts as reset: Ultra's vector and look come back at `ready.`.
 
-**Tests:** tests/u38_repair.py, 14 cases, in `make test` (PAL, NTSC), `make test-u38` and every machine's spike38 run:
+**Tests:** tests/u38_repair.py, 16 cases, in `make test` (PAL, NTSC), `make test-u38` and every machine's spike38 run:
 
 | Case | Result |
 |---|---|
@@ -62,12 +61,15 @@ counts as reset: Ultra's vector and look come back at `ready.`.
 | RESTOR alone | look back, the text on the screen stays |
 | RESTOR + CINT in a program, then RUN of a FLASH / a PLAY program | both work |
 | RESTOR and RUN with no `ready.` between (one line; inside a program) | FLASH and PLAY work (the RUN hook) |
-| Own IRQ handler, alone and after RESTOR | stays and keeps running; only the other vectors are repaired |
+| Own IRQ handler | runs during the program, replaced at `ready.` as in TSB Neo; colours, character set and lock unchanged |
+| Own IRQ handler after RESTOR | replaced at `ready.`, and the look comes back |
+| Own IRQ handler set just before RUN | stays while the program runs, look unchanged |
+| POKE 53280,0:POKE 53281,0 in direct mode | colours stay (more lines and a RUN included) |
 | Own NMI vector | stays, colours untouched |
 | TSB.HSG split screen left on, program run twice | TSB's IRQ back both times, no hang |
 | JSR $E453 | limit as above; the reset button recovers |
 
-The previous CRT fails 9 of the 14. RESTORE is simulated at CPU level, as in u38_reset.
+The CRT of 26 Dec failed 9 of the first version's 14 cases. RESTORE is simulated at CPU level, as in u38_reset.
 
 **TSB Neo's CRT** (unchanged; `tests/u38_repair.py --neo`, PAL/NTSC, stock/JiffyDOS) [Certain, VICE]: the same behaviour after RESTOR
 + CINT, as expected: only $0314 comes back, the look stays stock, also after RUN/STOP+RESTORE.
@@ -75,7 +77,12 @@ The previous CRT fails 9 of the 14. RESTORE is simulated at CPU level, as in u38
 **FB64 itself was not run:** VICE does not emulate the SD2IEC. **Pending: Fafa on the real machine** (FB64, exit, then look at the
 screen, RUN/STOP+RESTORE, and a program with FLASH or PLAY).
 
-**Gate (1 Jan 2027 run)** [Certain, VICE]: `make test` green; `tests/matrix.sh gate build/u38_spike.crt` **PASS on all 8
+**Gate of the follow-up (1 Jan 2027, this CRT)** [Certain, VICE]: `make test` green; `tests/matrix.sh spike38` **PASS on all 8
+machines** (u38_repair 16/16 on each); demo suite 23/23 on pal-stock-stock and ntsc-stock-stock (18 skipped "needs TSB Neo", 3
+"needs REU"). As decided, the command suite and the demos on the other 6 machines were not run again. Logs:
+build/gate_1jan2.txt, build/make_test_1jan2.log, build/demos_1jan2_pal.log, build/demos_1jan2_ntsc.log.
+
+**Gate of the first version (1 Jan 2027)** [Certain, VICE]: `make test` green; `tests/matrix.sh gate build/u38_spike.crt` **PASS on all 8
 machines** in one run: demos 23/23 (22/23 + show_drives known on pal-jiffy-stock, ntsc-jiffy-stock and pal-jiffy-jiffy; 18
 skipped "needs TSB Neo", 3 "needs REU"), commands 21/21 (1 "needs REU"), core21 and all Ultra tests with u38_repair 14/14;
 `tests/matrix.sh spike38` PASS on all 8 again. TSB Neo's CRT is unchanged, its gate was not run. The U38_NEOCHECK build
@@ -510,7 +517,7 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
 4. Old NTSC (6567R56A) split screen not clean in Ultra or Neo. Fafa's NTSC machine has the 6567R8, so this is not needed for it.
    On VICE's `oldntsc` u38_reset also finds colour RAM not 15 after resets (previous CRT too; not in the gate).
-5. Always-visible RAM: 31 bytes free; bank 8: 3,829 bytes free, bank 1: 281 (production build, 1 Jan 2027).
+5. Always-visible RAM: 31 bytes free; bank 8: 3,872 bytes free, bank 1: 281 (production build, 1 Jan 2027).
 6. The Neo-only check is pending (future release). When it comes back: its false-negative risk (above), and rule 1
    flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56 — strings.bas's `b>=32768`
    got the warning at the first B4 gate; exempting it changes nothing on the demo disk.
