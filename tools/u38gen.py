@@ -802,6 +802,12 @@ class FlashGen(Gen):
         blk = [i for i in self.ins if L["sloop"] <= i["addr"] < L["auto"]]
         assert [i["mn"] for i in blk[:5]] == ["sei", "lda", "sta", "lda", "sta"] and blk[4]["val"] == 0x0314, blk[:5]
         lines[blk[0]["line"] - 1] += "\n\tjsr u38_vecfix__A\t; u38: KERNAL vectors back after RESTOR"
+        # the same check in the $0300 handler (Fafa, 2 Jan 2027), where it ends in direct mode (serrout, not ON ERROR):
+        # READY. and error messages are printed after it, so they have Ultra's colour already. $0314 is not set here
+        # unless it holds its ROM default (TSB Neo sets it in sloop only).
+        n_ = ln_of("serrout") - 1
+        assert re.match(r"^serrout\s+txa\b", lines[n_]), lines[n_]
+        lines[n_] = re.sub(r"^serrout", "serrout\tjsr u38_vecerr__A\t; u38: KERNAL vectors back before READY.\n", lines[n_])
         # GRAPHICS: TSB.HSG as on the TSB Neo disk chains to TSB Neo at $80eb and $9567: patched in RAM after loading
         bg = [i for i in self.ins if L["befgraphics"] <= i["addr"] < L["befgraphics"] + 12 and i["mn"] == "bcs"][0]
         lines[bg["line"] - 1] += "\n\tjsr u38_hsgpatch\t; u38: TSB.HSG's jumps into TSB Neo"
@@ -1614,6 +1620,7 @@ ui_sys	plp
 u38_banner__A	+FJ u38_banner, U38_B4_BANK
 u38_vecfix__A	+FC u38_vecfix, U38_B4_BANK, 1
 u38_vecrun__A	+FC u38_vecrun, U38_B4_BANK, 1
+u38_vecerr__A	+FC u38_vecerr, U38_B4_BANK, 1
 !ifdef U38_NEOCHECK {
 u38_runchk__A	+FC u38_runchk, U38_B4_BANK, 1
 }

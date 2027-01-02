@@ -186,7 +186,13 @@ is used; the Classic Simons slot is dropped.
   five held its ROM default; the plain $0314 store never triggers it (user colours stay). u38_vecfix must run before
   sloop's store to $0314. Why Neo's rule matters: TSB.HSG's split screen (\I) chains to $0314 and would chain to itself.
   Limit: after a reset of $0300-$030B only the reset button brings Ultra back; SYS 64738 gives a stock C64 (Ultra cannot
-  see that SYS). FB64 itself: pending on hardware. reports/B4-ultra-features.md, "1 Jan 2027".
+  see that SYS). reports/B4-ultra-features.md, "1 Jan 2027".
+- **Retest on the NTSC breadbin (Fafa, 2 Jan 2027, build a7daf92)**: boot, FB64 exit repair, RUN/STOP+RESTORE, SYS 64738, hardware test
+  1.2 (10/10) pass; TSB.HSG split screen stable in Ultra, flickers in TSB Neo: **D-2.0b confirmed on real NTSC hardware**.
+  Defect fixed: "ready." after FB64 was in colour 14. The vector check now **also runs in the $0300 handler** (serrout, before
+  READY. or an error message; not when ON ERROR goes on with the program); same rules, $0314 set unconditionally only in
+  sloop. 418 cycles, 0 bytes of always-visible RAM. STOP/BREAK prints without $0300: its "ready." stays colour 14 after a
+  RESTOR + CINT. Pending on hardware: "ready." after FB64 with the fix. reports/B4-ultra-features.md, "2 Jan 2027".
 - The "Decided design (10 Nov)" below describes Ultra-51; where it says 51,199 / $0801–$CFFF it is superseded for
   Ultra.
 

@@ -40,12 +40,14 @@ gives a stock C64; press the reset button to return.
 ## Programs that reset the C64's vectors (FB64 and others)
 
 Some machine-code programs, such as the SD2IEC file browser **FB64**, put the KERNAL's vectors and screen colours back to
-the stock C64's when they exit. TSB Ultra repairs itself: at the next `ready.`, and at RUN, its own vectors and its look (blue
+the stock C64's when they exit. TSB Ultra repairs itself: just before the next `ready.`, and at RUN, its own vectors and its look (blue
 screen, light grey text, lower/upper case, C= + SHIFT locked) come back. The text on the screen stays.
 
 - As in TSB Neo, TSB's own IRQ handler (`$0314`) is back at every `ready.`: an IRQ handler of your own works while your
   program runs and ends with it. Your own BRK, NMI, LOAD and SAVE vectors (`$0316`, `$0318`, `$0330`, `$0332`) stay.
 - Colours and character set that you or a program chose stay, unless the C64's vectors were reset.
+- If such a program is stopped with STOP or the STOP key, "break" and the first "ready." can still be light blue; what you
+  type after them is not.
 - If a program changes only the colours (the KERNAL's CINT, `SYS 65409`), press RUN/STOP+RESTORE.
 - **Limit:** if a program also resets the BASIC vectors (`$0300-$030B`), TSB's commands are gone and Ultra cannot repair
   itself. **Press the reset button.** `SYS 64738` gives a stock C64 in that case.

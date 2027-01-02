@@ -82,6 +82,15 @@ u38_banner
 ;               Called at the return to direct mode from bank 1's sloop (IMAIN), before its own store to $0314: TSB's IRQ
 ;               is set there whatever $0314 holds, as in TSB Neo, and that alone never brings the look back.
 ;   u38_vecrun  at RUN, from bank 1's ipr3 (A = token, Y = 0; returns A = token, Y = 0, Z set for ipr3's "beq ipr4")
+;   u38_vecerr  from bank 1's serrout (IERROR, $0300), before READY. or an error message is printed; keeps X (error
+;               number, bit 7: none). Not when ON ERROR goes on with the program.
+u38_vecerr
+	txa
+	pha
+	jsr u38_vecfix
+	pla
+	tax
+	rts
 u38_vecfix
 	php
 	sei

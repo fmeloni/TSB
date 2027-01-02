@@ -3,7 +3,48 @@
 Phase B4 of the plan, decisions of 29 Nov (CLAUDE.md, "Decisions for B4"), revised after Fafa's review of 30 Nov
 (next section). Build: `make build` → **build/u38_spike.crt** (TSB Ultra; it does not support an REU, see
 "26 Dec"). All results are from VICE 3.10 unless marked otherwise. First real-hardware
-runs: 13 Dec, 26 Dec and 1 Jan 2027 (next sections).
+runs: 13 Dec, 26 Dec, 1 Jan and 2 Jan 2027 (next sections).
+
+## 2 Jan 2027: retest on the NTSC breadbin; the repair runs before READY.
+
+**Real hardware (Fafa, 2 Jan 2027)** [Certain, reported by Fafa]: the NTSC breadbin of 1 Jan (6567R8, stock KERNAL, Kung Fu
+Flash), build a7daf92.
+
+| Check | Result |
+|---|---|
+| Boot; border colour kept after RETURN | pass |
+| FB64 exit repairs colours, character set and vectors | pass, with the defect below |
+| RUN/STOP+RESTORE, SYS 64738 | pass |
+| Hardware test 1.2 | 10/10 (start-up screen skipped) |
+| Split screen (HSGSPLIT: GRAPHICS, £H, £IS,10,20, £I1) | Ultra: stable edges, no flicker. TSB Neo: flicker at the right end of the top edge |
+
+The split screen confirms the **D-2.0b fix on real NTSC hardware**; until now it was checked only in VICE.
+
+**Defect:** after FB64 exits, "ready." itself was still in colour 14 (light blue), everything typed after it in colour 15.
+Cause: FB64 resets the screen (CINT) and restarts BASIC, which prints READY. before the main-loop hook (`sloop`) runs the
+repair. Reproduced in VICE [Certain] with RESTOR, CINT and the BASIC warm start (SYS 65418:SYS 65409:SYS 58235, $E37B). The
+a7daf92 CRT shows the same after any program that ends after RESTOR + CINT, and its error messages were in colour 14 too.
+
+**Fix (Ultra only; TSB Neo unchanged):** the same check also runs in TSB's $0300 handler (`warmstart`, at `serrout`), before READY. or
+an error message is printed. The checks in the main loop and at RUN stay, and so do the rules: the look comes back only if one of
+the five vectors held its ROM default, and $0314 is set whatever it holds only in `sloop`, as in TSB Neo.
+
+- While ON ERROR is active, an error goes on with the program and nothing is printed: the check does not run there, so a
+  running program's vectors and colours are not touched by an error.
+- Code: `u38_vecerr` (bank 8, b4.a), hook from tools/u38gen.py. Always-visible RAM: 0 bytes (31 still free); bank 1: 281 -> 257
+  free, bank 8: 3,872 -> 3,864. Cost (VICE, screen off): 418 cycles each time the $0300 handler ends in direct mode,
+  610 when all five vectors are repaired. Nothing per statement, so D4 was not measured again.
+- **Limit** [Certain, VICE]: STOP (and the STOP key) after RESTOR + CINT still prints "break in ..." and "ready." in colour 14:
+  BASIC V2 prints them without going through $0300. The repair itself follows right after, in the main loop, as before.
+
+**Tests:** tests/u38_repair.py, now 20 cases. New: the sequence above ("ready." in colour RAM 15, lower/upper case, C= + SHIFT
+locked, vectors, then RUN/STOP+RESTORE); a program that ends after RESTOR + CINT; the same with three errors (two of BASIC V2's,
+one of TSB's; message and "ready." in colour 15); ON ERROR going on with the program. The a7daf92 CRT fails these four.
+
+**Gate (2 Jan 2027, this CRT)** [Certain, VICE]: `make test` green; `tests/matrix.sh spike38` **PASS on all 8 machines**
+(u38_repair 20/20 on each); demo suite 23/23 on pal-stock-stock and ntsc-stock-stock (18 skipped "needs TSB Neo", 3 "needs REU").
+Not run again, as decided: the command suite and the demos on the other 6 machines. Logs: build/gate_2jan.txt,
+build/make_test_2jan.log, build/demos_2jan_pal.log, build/demos_2jan_ntsc.log.
 
 ## 1 Jan 2027: 80s NTSC breadbin; Ultra repairs itself after RESTOR
 
@@ -74,8 +115,7 @@ The CRT of 26 Dec failed 9 of the first version's 14 cases. RESTORE is simulated
 **TSB Neo's CRT** (unchanged; `tests/u38_repair.py --neo`, PAL/NTSC, stock/JiffyDOS) [Certain, VICE]: the same behaviour after RESTOR
 + CINT, as expected: only $0314 comes back, the look stays stock, also after RUN/STOP+RESTORE.
 
-**FB64 itself was not run:** VICE does not emulate the SD2IEC. **Pending: Fafa on the real machine** (FB64, exit, then look at the
-screen, RUN/STOP+RESTORE, and a program with FLASH or PLAY).
+**FB64 itself was not run in VICE,** which does not emulate the SD2IEC. Fafa's run on the real machine: 2 Jan, above.
 
 **Gate of the follow-up (1 Jan 2027, this CRT)** [Certain, VICE]: `make test` green; `tests/matrix.sh spike38` **PASS on all 8
 machines** (u38_repair 16/16 on each); demo suite 23/23 on pal-stock-stock and ntsc-stock-stock (18 skipped "needs TSB Neo", 3
@@ -509,15 +549,15 @@ Logs: build/make_test.log, build/bench_b4r.txt, build/matrix_gate_b4r_ultra.txt,
 ## Open items and risks
 
 1. Real hardware: Kung Fu Flash on a SixtyClone (Kawari PAL, JiffyDOS KERNAL) passed on 13 Dec with test 1.1. Pending:
-   EasyFlash 3; FB64 with the self-repair on the NTSC breadbin (that machine, 6567R8, stock KERNAL, passed test 1.2 on 1 Jan
-   2027). Commodore 64 Ultimate (PAL, stock KERNAL) passed on 26 Dec with test 1.2, SYS 64738 and
+   EasyFlash 3; the colour of "ready." after FB64 exits, with the fix of 2 Jan, on the NTSC breadbin (that machine, 6567R8,
+   stock KERNAL, passed test 1.2, the self-repair and the split screen on 2 Jan 2027). Commodore 64 Ultimate (PAL, stock KERNAL) passed on 26 Dec with test 1.2, SYS 64738 and
    RUN/STOP+RESTORE. No REU support (26 Dec).
 2. The reserve command is provisional (`MEM RESERVE n`); the final keyword comes with the Ultra memory feature.
 3. LOAD of a ,1 file opens it twice (start address first, file 127 reserved for that; an open file 127 of the program
    is left alone, the check is then skipped). A program with CMD output active would see CLRCHN reset it [Likely rare].
 4. Old NTSC (6567R56A) split screen not clean in Ultra or Neo. Fafa's NTSC machine has the 6567R8, so this is not needed for it.
    On VICE's `oldntsc` u38_reset also finds colour RAM not 15 after resets (previous CRT too; not in the gate).
-5. Always-visible RAM: 31 bytes free; bank 8: 3,872 bytes free, bank 1: 281 (production build, 1 Jan 2027).
+5. Always-visible RAM: 31 bytes free; bank 8: 3,864 bytes free, bank 1: 257 (production build, 2 Jan 2027).
 6. The Neo-only check is pending (future release). When it comes back: its false-negative risk (above), and rule 1
    flags the literal 32768 ($8000, TSB Neo's start label) in any program without POKE 56 — strings.bas's `b>=32768`
    got the warning at the first B4 gate; exempting it changes nothing on the demo disk.

@@ -7,6 +7,9 @@ At the return to direct mode TSB's IRQ vector is set whatever $0314 holds, as in
 RUN, each of TSB's KERNAL vectors ($0314 IRQ, $0316 BRK, $0318 NMI, $0330 LOAD, $0332
 SAVE) that holds its ROM default gets Ultra's value again; any other value stays. If one was repaired: border 6,
 background 6, text 15, lower/upper case, C= + SHIFT locked, without clearing the screen. Cases:
+  - the "ready." line itself is in colour 15 (the check also runs in the $0300 handler, before READY. is printed; Fafa, 2 Jan
+    2027): RESTOR + CINT + SYS 58235 (the BASIC warm start $E37B, as a file browser exits), end of a program, errors;
+    when ON ERROR goes on with the program nothing is repaired until it ends
   - inventory: after power-on exactly these five vectors of $0314-$0333 differ from the ROM's RESTOR table ($FD30)
   - RESTOR + CINT in direct mode, then RUN/STOP+RESTORE; RESTOR alone: the text on the screen stays
   - RESTOR + CINT in a program, then RUN of a program with FLASH / PLAY; RESTOR and RUN with no ready. between them
@@ -108,6 +111,37 @@ def main(a):
         v.type("sys 65418:sys 65409\r"); u38_reset.settle(v, 100)
         repaired(v, b0); restore_look(v)
         need(vectors(v) == b0, "vectors after RUN/STOP+RESTORE")
+
+    def ready_line(v, also=()):
+        """The last "ready." on the screen, and the lines of also, are in colour 15 (colour RAM)."""
+        st = demo_capture.grab(v); l = st.lines()
+        rows = [i for i, x in enumerate(l) if x.strip() == "ready."]
+        need(rows, f"no ready. on the screen: {[x for x in l if x.strip()]}")
+        for t in also:
+            k = [i for i, x in enumerate(l) if t in x]; need(k, f"no {t!r} on the screen"); rows = rows + k
+        for i in rows:
+            c = {st.color[40 * i + k] & 15 for k in range(40) if l[i][k:k + 1].strip()}
+            need(c == {15}, f"row {i} {l[i].strip()!r} in colour {sorted(c)}, 15 expected")
+
+    def c_warm(v, b0):                  # RESTOR, CINT, BASIC warm start: the way a file browser exits
+        v.type("sys 65418:sys 65409:sys 58235\r"); u38_reset.settle(v, 100)
+        repaired(v, b0); ready_line(v); restore_look(v)
+
+    def c_end(v, b0):
+        program(v, "10 sys 65418:sys 65409\n"); v.watch = None; u38_reset.settle(v, 60)
+        repaired(v, b0); ready_line(v)
+
+    def c_error(v, b0):                 # an error ends the program: number and message as usual, both in colour 15
+        for cmd, msg in (("goto 9", "undef'd statement"), ("print div(1,0)", "division by zero"), ("mob set 9", "?bad mode")):
+            program(v, f"10 sys 65418:sys 65409\n20 {cmd}\n"); v.watch = None; u38_reset.settle(v, 60)
+            repaired(v, b0, cmd + ": "); ready_line(v, also=(msg, ))
+
+    def c_onerror(v, b0):               # ON ERROR goes on with the program: nothing is repaired before it ends
+        program(v, OWN_IRQ + "30 on error:goto 100\n40 sys 65418:sys 65409:sys 836\n50 goto 9\n"
+                "100 poke 681,peek(646):poke 682,peek(788)\n110 no error\n"); v.watch = None; u38_reset.settle(v, 60)
+        x = v.mem(0x2A9, 0x2AA, "ram")
+        need(list(x) == [14, OWN & 255], f"in the ON ERROR part: text colour, $0314 = {list(x)}")
+        repaired(v, b0); ready_line(v)
 
     def c_noclear(v, b0):
         v.type('print "keep me"\r'); v.frames(60)
@@ -221,6 +255,10 @@ def main(a):
               str([f"${k:04X}" for k in OURS if now[k] == d[k]]))
 
     cases = [("inventory", c_inventory, {}), ("RESTOR + CINT in direct mode", c_direct, {}),
+             ("RESTOR + CINT + BASIC warm start ($E37B): ready. in colour 15", c_warm, {}),
+             ("RESTOR + CINT in a program: ready. in colour 15", c_end, {}),
+             ("RESTOR + CINT, then an error: message and ready. in colour 15", c_error, {}),
+             ("RESTOR + CINT, then ON ERROR: the program goes on unchanged", c_onerror, {}),
              ("RESTOR keeps the screen text", c_noclear, {}), ("CINT alone: no vector, no repair", c_cint_only, {}),
              ("program with RESTOR + CINT, then FLASH", c_prog_then_run(FLASH, flashing), {}),
              ("program with RESTOR + CINT, then PLAY", c_prog_then_run(PLAY, playing), {}),
